@@ -176,6 +176,12 @@
 
   <div class="memo-section">
     <div class="memo-section__title">Резервные копии</div>
+    <div class="memo-row memo-row--static">
+      <div class="memo-row__body">
+        <div class="memo-row__title">Шифрование включено</div>
+        <div class="memo-row__subtitle">Новые копии защищены паролем хранилища. Старые файлы останутся без изменений. Для замены прежней копии в Telegram сохраните новую.</div>
+      </div>
+    </div>
     @if (isCloudAvailable) {
       <button type="button" class="memo-row" [disabled]="isBusy()" (click)="saveToCloud()">
         <memo-icon name="cloud-upload" [size]="22" class="row-icon" />
@@ -208,7 +214,7 @@
       <memo-icon name="download" [size]="22" class="row-icon" />
       <div class="memo-row__body">
         <div class="memo-row__title">Экспорт в файл</div>
-        <div class="memo-row__subtitle">Полная копия (JSON) вместе с изображениями — совместима с Mac-версией</div>
+        <div class="memo-row__subtitle">Зашифрованный JSON с изображениями для MemoCards</div>
       </div>
       @if (operation() === 'export') {
         <span class="memo-spinner row-spinner"></span>
@@ -218,12 +224,18 @@
       <memo-icon name="upload" [size]="22" class="row-icon" />
       <div class="memo-row__body">
         <div class="memo-row__title">Импорт из файла</div>
-        <div class="memo-row__subtitle">Загрузить ранее сохранённый JSON</div>
+        <div class="memo-row__subtitle">Выберите файл MemoCards. Поддерживаются и старые копии.</div>
       </div>
       @if (operation() === 'import') {
         <span class="memo-spinner row-spinner"></span>
       }
     </button>
+    <label class="memo-row memo-row--static">
+      <span class="memo-row__body">
+        <span class="memo-row__subtitle">Для файла из другого хранилища введите его пароль перед импортом. Для своей копии оставьте поле пустым.</span>
+        <input type="password" class="memo-vault-input" autocomplete="off" placeholder="Пароль другой копии" #pw [value]="importPassword()" (input)="importPassword.set(pw.value)" />
+      </span>
+    </label>
     <input #importInput class="hidden-input" type="file" accept="application/json,.json" (change)="onImportFile($event)" />
   </div>
 

@@ -16,7 +16,7 @@ name: Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, "security/memo-vault-*"]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -42,9 +42,43 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+      - name: Build before publishing
+        run: yarn nx build mini-app --base-href "/${{ github.event.repository.name }}/" --skip-nx-cache
+        env:
+          NX_DAEMON: 'false'
+
+  isolation:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: temporary-fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test migrations, sync and owner policies on an isolated database
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: temporary-fixture
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tools/privacy-fixture.sql
+          for migration in supabase/migrations/*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -1 -f "$migration"
+          done
+          psql -X -v ON_ERROR_STOP=1 -f tools/privacy-check.sql
+
   supabase:
-    needs: checks
-    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    needs: [checks, isolation]
+    if: ${{ github.ref == 'refs/heads/main' && vars.SUPABASE_PROJECT_REF != '' }}
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -118,7 +152,8 @@ jobs:
           NODE
 
   pages:
-    needs: checks
+    needs: supabase
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

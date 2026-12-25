@@ -76,6 +76,7 @@ export class MoreComponent implements OnInit {
   private readonly operationState = signal<BackupOperation>(null);
   private userNameTimer: ReturnType<typeof setTimeout> | null = null;
 
+  readonly importPassword = signal('');
   readonly settings = this.store.settings;
   readonly studyStats = this.statsState.asReadonly();
   readonly cloudSummary = this.cloudSummaryState.asReadonly();
@@ -224,7 +225,9 @@ export class MoreComponent implements OnInit {
       return;
     }
     await this.run('import', async () => {
-      const summary = await this.backup.importFromFile(file);
+      const password = this.importPassword();
+      this.importPassword.set('');
+      const summary = await this.backup.importFromFile(file,password);
       this.toast.success(
         `Импортировано: ${formatCount(summary.cardCount, ['карточка', 'карточки', 'карточек'])}`
       );

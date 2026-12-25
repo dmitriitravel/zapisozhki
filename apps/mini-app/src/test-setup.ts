@@ -18,3 +18,6 @@ Object.assign(globalThis, {
     globalThis.structuredClone ??
     (<T>(value: T): T => deserialize(serialize(value)) as T),
 });
+
+import { webcrypto } from 'node:crypto';
+Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });

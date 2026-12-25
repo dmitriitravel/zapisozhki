@@ -47,6 +47,11 @@ interface OutboxWriter {
 @Injectable({ providedIn: 'root' })
 export class MemoRepository {
   private readonly database = inject(AppDatabase);
+  private get cipher() {
+    const cipher = this.database.cipher;
+    if (!cipher) throw new Error('База заблокирована');
+    return cipher;
+  }
   private readonly outboxVersionState = signal(0);
 
   /** Увеличивается после каждой новой записи в outbox — сигнал для синхронизации. */
@@ -58,10 +63,11 @@ export class MemoRepository {
 
   async getAllDecks(): Promise<readonly Deck[]> {
     const db = await this.database.getDb();
-    return db.getAll('decks');
+    return Promise.all((await db.getAll('decks')).map((item) => this.cipher.readDeck(item)));
   }
 
-  async putDeck(deck: Deck): Promise<void> {
+  async putDeck(plain: Deck): Promise<void> {
+    const deck = await this.cipher.sealDeck(plain);
     const db = await this.database.getDb();
     const tx = db.transaction(['decks', 'outbox'], 'readwrite');
     await Promise.all([
@@ -75,19 +81,12 @@ export class MemoRepository {
   /** Удаляет колоду вместе с карточками, изображениями и журналом. */
   async deleteDeckCascade(deckId: string): Promise<void> {
     const db = await this.database.getDb();
-    const tx = db.transaction(
-      ['decks', 'cards', 'images', 'reviewLog', 'outbox'],
-      'readwrite'
-    );
+    const tx = db.transaction(['decks', 'cards', 'images', 'reviewLog', 'outbox'], 'readwrite');
     const cards = await tx.objectStore('cards').index('by-deck').getAll(deckId);
-    const imageIds = cards
-      .map((card) => card.imageId)
-      .filter((id): id is string => id !== null);
+    const imageIds = cards.map((card) => card.imageId).filter((id): id is string => id !== null);
     const logKeys = (
       await Promise.all(
-        cards.map((card) =>
-          tx.objectStore('reviewLog').index('by-card').getAllKeys(card.id)
-        )
+        cards.map((card) => tx.objectStore('reviewLog').index('by-card').getAllKeys(card.id))
       )
     ).flat();
 
@@ -113,14 +112,15 @@ export class MemoRepository {
 
   async getAllCards(): Promise<readonly Card[]> {
     const db = await this.database.getDb();
-    return db.getAll('cards');
+    return Promise.all((await db.getAll('cards')).map((item) => this.cipher.readCard(item)));
   }
 
   async putCard(card: Card): Promise<void> {
     await this.putCards([card]);
   }
 
-  async putCards(cards: readonly Card[]): Promise<void> {
+  async putCards(plain: readonly Card[]): Promise<void> {
+    const cards = await Promise.all(plain.map((c) => this.cipher.sealCard(c)));
     const db = await this.database.getDb();
     const tx = db.transaction(['cards', 'outbox'], 'readwrite');
     await Promise.all([
@@ -134,15 +134,17 @@ export class MemoRepository {
   async deleteCard(cardId: string, imageId: string | null): Promise<void> {
     const db = await this.database.getDb();
     const tx = db.transaction(['cards', 'images', 'reviewLog', 'outbox'], 'readwrite');
-    const logKeys = await tx
-      .objectStore('reviewLog')
-      .index('by-card')
-      .getAllKeys(cardId);
+    const logKeys = await tx.objectStore('reviewLog').index('by-card').getAllKeys(cardId);
     await Promise.all([
       tx.objectStore('cards').delete(cardId),
       imageId ? tx.objectStore('images').delete(imageId) : Promise.resolve(),
       ...logKeys.map((key) => tx.objectStore('reviewLog').delete(key)),
-      this.enqueue(tx.objectStore('outbox'), { kind: 'delete-card', cardId, imageId, deletedAt: Date.now() }),
+      this.enqueue(tx.objectStore('outbox'), {
+        kind: 'delete-card',
+        cardId,
+        imageId,
+        deletedAt: Date.now(),
+      }),
     ]);
     await tx.done;
     this.notifyOutbox();
@@ -154,10 +156,12 @@ export class MemoRepository {
 
   async getImage(imageId: string): Promise<StoredImage | null> {
     const db = await this.database.getDb();
-    return (await db.get('images', imageId)) ?? null;
+    const image = await db.get('images', imageId);
+    return image ? this.cipher.readImage(image) : null;
   }
 
-  async putImage(image: StoredImage): Promise<void> {
+  async putImage(plain: StoredImage): Promise<void> {
+    const image = await this.cipher.sealImage(plain);
     const db = await this.database.getDb();
     const tx = db.transaction(['images', 'outbox'], 'readwrite');
     await Promise.all([
@@ -181,7 +185,7 @@ export class MemoRepository {
 
   async getAllImages(): Promise<readonly StoredImage[]> {
     const db = await this.database.getDb();
-    return db.getAll('images');
+    return Promise.all((await db.getAll('images')).map((item) => this.cipher.readImage(item)));
   }
 
   async getAllImageIds(): Promise<readonly string[]> {
@@ -206,11 +210,7 @@ export class MemoRepository {
 
   async getReviewLogSince(since: number): Promise<readonly ReviewLogEntry[]> {
     const db = await this.database.getDb();
-    return db.getAllFromIndex(
-      'reviewLog',
-      'by-reviewed-at',
-      IDBKeyRange.lowerBound(since)
-    );
+    return db.getAllFromIndex('reviewLog', 'by-reviewed-at', IDBKeyRange.lowerBound(since));
   }
 
   async getAllReviewLog(): Promise<readonly ReviewLogEntry[]> {
@@ -258,7 +258,13 @@ export class MemoRepository {
   // ---------------------------------------------------------------------------
 
   /** Полностью заменяет содержимое базы данными из резервной копии (и облако — тоже). */
-  async replaceAll(payload: BackupPayload): Promise<void> {
+  async replaceAll(plain: BackupPayload): Promise<void> {
+    const payload = {
+      ...plain,
+      decks: await Promise.all(plain.decks.map((d) => this.cipher.sealDeck(d))),
+      cards: await Promise.all(plain.cards.map((c) => this.cipher.sealCard(c))),
+      images: await Promise.all(plain.images.map((i) => this.cipher.sealImage(i))),
+    };
     const db = await this.database.getDb();
     const tx = db.transaction(
       ['decks', 'cards', 'images', 'reviewLog', 'settings', 'meta', 'outbox'],
@@ -275,9 +281,7 @@ export class MemoRepository {
       ...payload.decks.map((deck) => tx.objectStore('decks').put(deck)),
       ...payload.cards.map((card) => tx.objectStore('cards').put(card)),
       ...payload.images.map((image) => tx.objectStore('images').put(image)),
-      ...payload.reviewLog.map((entry) =>
-        tx.objectStore('reviewLog').put(entry)
-      ),
+      ...payload.reviewLog.map((entry) => tx.objectStore('reviewLog').put(entry)),
       // Копии из старых версий (и из Mac-приложения) могут не содержать части настроек.
       tx.objectStore('settings').put({
         key: 'app',
@@ -296,7 +300,23 @@ export class MemoRepository {
 
   async getOutbox(): Promise<readonly OutboxRecord[]> {
     const db = await this.database.getDb();
-    return db.getAll('outbox');
+    const records = await db.getAll('outbox');
+    return Promise.all(
+      records.map(async (record): Promise<OutboxRecord> => {
+        const entry = record.entry;
+        if (entry.kind === 'upsert-deck')
+          return { ...record, entry: { ...entry, deck: await this.cipher.readDeck(entry.deck) } };
+        if (entry.kind === 'upsert-cards')
+          return {
+            ...record,
+            entry: {
+              ...entry,
+              cards: await Promise.all(entry.cards.map((c) => this.cipher.readCard(c))),
+            },
+          };
+        return record;
+      })
+    );
   }
 
   async countOutbox(): Promise<number> {
@@ -331,30 +351,28 @@ export class MemoRepository {
 
   async getSnapshot(): Promise<LocalSnapshot> {
     const db = await this.database.getDb();
-    const [decks, cards, imageIds, reviewLog, settingsRecord, settingsMeta] =
-      await Promise.all([
-        db.getAll('decks'),
-        db.getAll('cards'),
-        db.getAllKeys('images'),
-        db.getAll('reviewLog'),
-        db.get('settings', 'app'),
-        db.get('meta', META_SETTINGS_UPDATED_AT),
-      ]);
+    const [decks, cards, imageIds, reviewLog, settingsRecord, settingsMeta] = await Promise.all([
+      this.getAllDecks(),
+      this.getAllCards(),
+      db.getAllKeys('images'),
+      db.getAll('reviewLog'),
+      db.get('settings', 'app'),
+      db.get('meta', META_SETTINGS_UPDATED_AT),
+    ]);
     return {
       decks,
       cards,
       imageIds,
       reviewLog,
       settings: { ...DEFAULT_SETTINGS, ...(settingsRecord?.value ?? {}) },
-      settingsUpdatedAt:
-        typeof settingsMeta?.value === 'number' ? settingsMeta.value : 0,
+      settingsUpdatedAt: typeof settingsMeta?.value === 'number' ? settingsMeta.value : 0,
     };
   }
 
   /** Сохраняет изображение, скачанное из облака (без записи в outbox). */
   async putImageFromCloud(image: StoredImage): Promise<void> {
     const db = await this.database.getDb();
-    await db.put('images', image);
+    await db.put('images', await this.cipher.sealImage(image));
   }
 
   /**
@@ -385,7 +403,12 @@ export class MemoRepository {
    * Применяет изменения из облака по правилу «последняя запись побеждает».
    * Tombstone удаляют локальные данные, если локальная версия не новее.
    */
-  async applyRemoteBatch(batch: SyncPullResponse): Promise<RemoteApplyResult> {
+  async applyRemoteBatch(plain: SyncPullResponse): Promise<RemoteApplyResult> {
+    const batch = {
+      ...plain,
+      decks: await Promise.all(plain.decks.map((d) => this.cipher.sealDeck(d))),
+      cards: await Promise.all(plain.cards.map((c) => this.cipher.sealCard(c))),
+    };
     const db = await this.database.getDb();
     const tx = db.transaction(
       ['decks', 'cards', 'images', 'reviewLog', 'settings', 'meta'],

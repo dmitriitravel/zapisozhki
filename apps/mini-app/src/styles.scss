@@ -477,3 +477,37 @@ a {
   justify-content: center;
   min-height: 60vh;
 }
+
+.vault-screen {
+  min-height: 100dvh;
+  padding: calc(24px + var(--memo-safe-top)) 16px calc(24px + var(--memo-safe-bottom));
+  display: grid;
+  place-items: center;
+}
+.vault-panel {
+  width: min(100%, 420px);
+  padding: 24px;
+  background: var(--memo-section-bg);
+  border-radius: 22px;
+  box-shadow: 0 8px 32px var(--memo-shadow);
+  h1 { margin: 6px 0 16px; font-size: 25px; line-height: 1.15; }
+  .vault-label { font-weight: 700; color: var(--memo-accent); }
+  p { font-size: 15px; line-height: 1.5; }
+  [role=alert] { color: var(--memo-destructive); }
+  form { display: grid; gap: 16px; }
+  label { font-weight: 500; font-size: 14px; }
+  .vault-saved { display: flex; align-items: flex-start; gap: 8px; }
+  input[type=checkbox] { flex: none; width: 19px; height: 19px; margin: 0; }
+  button { width: 100%; }
+}
+.memo-vault-input {
+  margin-top: 7px;
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  border-radius: 12px;
+  padding: 12px;
+  border: 1px solid var(--memo-divider);
+  background: var(--memo-bg);
+  &:focus { outline: 2px solid var(--memo-accent); }
+}

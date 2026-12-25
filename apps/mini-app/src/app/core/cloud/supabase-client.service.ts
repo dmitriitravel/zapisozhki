@@ -22,13 +22,15 @@ export class SupabaseClientService {
       return Promise.reject(new Error('Supabase не настроен'));
     }
     if (!this.clientPromise) {
+      // Discard any legacy shared session. Each webview signs in with its own Telegram launch.
+      localStorage.removeItem(AUTH_STORAGE_KEY);
       this.clientPromise = import('@supabase/supabase-js').then(({ createClient }) =>
         createClient(environment.supabaseUrl, environment.supabasePublishableKey, {
           auth: {
-            persistSession: true,
+            persistSession: false,
             autoRefreshToken: true,
             detectSessionInUrl: false,
-            storageKey: AUTH_STORAGE_KEY,
+            storageKey: AUTH_STORAGE_KEY + '-memory',
           },
         })
       );

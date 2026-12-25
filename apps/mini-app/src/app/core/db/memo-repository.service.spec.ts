@@ -1,4 +1,6 @@
 import 'fake-indexeddb/auto';
+import { VaultCipher, freshSalt } from '../privacy/cipher';
+import { AppDatabase } from './app-database';
 import { TestBed } from '@angular/core/testing';
 import { createInitialSchedulingState } from '@memo/shared/spaced-repetition';
 import { IDBFactory } from 'fake-indexeddb';
@@ -85,10 +87,17 @@ function batch(partial: Partial<SyncPullResponse>): SyncPullResponse {
 describe('MemoRepository', () => {
   let repository: MemoRepository;
 
-  beforeEach(() => {
+  let key: VaultCipher;
+  beforeAll(async () => {
+    key = await VaultCipher.derive('test-only password', freshSalt());
+  });
+  beforeEach(async () => {
     // Свежая база на каждый тест.
     globalThis.indexedDB = new IDBFactory();
     TestBed.configureTestingModule({});
+    const database = TestBed.inject(AppDatabase);
+    await database.select('user-1');
+    await database.unlock('user-1', key, await key.header('user-1'));
     repository = TestBed.inject(MemoRepository);
   });
 

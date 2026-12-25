@@ -21,6 +21,7 @@ export class CloudAuthService {
 
   /** Возвращает действующую сессию, при необходимости выполняя вход. */
   async ensureSession(): Promise<CloudSession | null> {
+    if (!this.isAvailable() || !this.telegram.getUser()?.id) return null;
     const client = await this.supabase.getClient();
     const {
       data: { session },
@@ -32,7 +33,7 @@ export class CloudAuthService {
     }
     if (session) {
       // На устройстве вошёл другой пользователь Telegram — старую сессию закрываем.
-      await client.auth.signOut();
+      await client.auth.signOut({ scope: 'local' });
     }
 
     const initData = this.telegram.getInitData();
@@ -40,10 +41,9 @@ export class CloudAuthService {
       return null;
     }
 
-    const { data, error } = await client.functions.invoke<TelegramAuthResponse>(
-      'telegram-auth',
-      { body: { initData } }
-    );
+    const { data, error } = await client.functions.invoke<TelegramAuthResponse>('telegram-auth', {
+      body: { initData },
+    });
     if (error || !data) {
       throw new Error(await describeFunctionError(error));
     }
@@ -55,6 +55,14 @@ export class CloudAuthService {
     if (verifyError || !verified.session) {
       throw new Error(verifyError?.message ?? 'Не удалось создать сессию');
     }
+    if (
+      !matchesTelegramUser(verified.session, telegramId) ||
+      verified.session.user.id !== data.userId ||
+      data.telegramId !== telegramId
+    ) {
+      await client.auth.signOut({ scope: 'local' });
+      throw new Error('Не удалось подтвердить аккаунт Telegram');
+    }
     return toCloudSession(verified.session);
   }
 
@@ -64,12 +72,12 @@ export class CloudAuthService {
   }
 }
 
-function matchesTelegramUser(session: Session, telegramId: number | null): boolean {
+export function matchesTelegramUser(session: Session, telegramId: number | null): boolean {
   if (telegramId === null) {
-    return true;
+    return false;
   }
   const claimed = session.user.app_metadata?.['telegram_id'];
-  return typeof claimed !== 'number' || claimed === telegramId;
+  return typeof claimed === 'number' && claimed === telegramId;
 }
 
 function toCloudSession(session: Session): CloudSession {

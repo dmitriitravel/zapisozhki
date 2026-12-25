@@ -1,15 +1,10 @@
 import { Location } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { TelegramService } from '@memo/shared/telegram';
 import { filter } from 'rxjs';
+import { VaultService } from './core/privacy/vault.service';
 import { SyncService } from './core/cloud/sync.service';
 import { MemoStore } from './core/store/memo-store.service';
 import { TabBarComponent } from './ui/tab-bar/tab-bar.component';
@@ -23,18 +18,91 @@ const ROOT_TABS: readonly string[] = ['/drilling', '/decks', '/library', '/more'
   imports: [RouterOutlet, TabBarComponent, ToastComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (store.isLoaded()) {
-      <router-outlet />
-      @if (showTabBar()) {
-        <memo-tab-bar />
-      }
+    @if (stage()==='open' && store.isLoaded()) {
+    <router-outlet />
+    @if (showTabBar()) {
+    <memo-tab-bar />
+    } } @else if (stage()==='loading') {
+    <div class="memo-loading"><div class="memo-spinner"></div></div>
     } @else {
-      <div class="memo-loading"><div class="memo-spinner"></div></div>
+    <main class="vault-screen">
+      <section class="vault-panel">
+        <div class="vault-label">MemoCards</div>
+        @if (stage()==='error') {
+        <h1>Доступ приостановлен</h1>
+        <p>
+          Проверьте интернет и откройте приложение заново из Telegram. Не очищайте данные на
+          устройстве.
+        </p>
+        <button class="memo-btn memo-btn--navy" (click)="retry()">Повторить</button>
+        } @else {
+        <h1>{{ creating() ? 'Защитите карточки' : 'Открыть карточки' }}</h1>
+        @if (!vault.onlineAccount) {
+        <p>
+          Режим браузера. Это отдельное хранилище на устройстве. Чтобы открыть свои колоды, войдите
+          через бота в Telegram.
+        </p>
+        } @if (creating()) {
+        <p>
+          Придумайте пароль от 14 символов. Сохраните его в менеджере паролей. Без пароля
+          восстановить карточки и новые копии нельзя.
+        </p>
+        @if (vault.onlineAccount) {
+        <p>
+          Приложение зашифрует колоды, карточки и картинки на устройстве и в облаке. Старые картинки
+          в облаке будут удалены после проверки зашифрованных копий.
+        </p>
+        } } @else {
+        <p>
+          Введите пароль хранилища. Он остаётся на этом устройстве только до закрытия приложения.
+        </p>
+        }
+        <form (submit)="$event.preventDefault(); unlock(password, repeat)">
+          <label
+            >Пароль хранилища
+            <input
+              #password
+              class="memo-vault-input"
+              type="password"
+              required
+              [autocomplete]="creating() ? 'new-password' : 'current-password'"
+            />
+          </label>
+          <label [hidden]="!creating()"
+            >Повторите пароль
+            <input
+              #repeat
+              class="memo-vault-input"
+              type="password"
+              [required]="creating()"
+              autocomplete="new-password"
+            />
+          </label>
+          @if (creating()) {
+          <label class="vault-saved"
+            ><input type="checkbox" required /> Я сохранил пароль и понимаю, что сбросить его
+            нельзя</label
+          >
+          } @if (failure()) {
+          <p role="alert">{{ failure() }}</p>
+          }
+          <button type="submit" class="memo-btn memo-btn--navy" [disabled]="busy()">
+            {{ busy() ? 'Проверяем данные…' : creating() ? 'Включить шифрование' : 'Открыть' }}
+          </button>
+        </form>
+        }
+      </section>
+    </main>
     }
     <memo-toast />
   `,
 })
 export class AppComponent {
+  readonly vault = inject(VaultService);
+  readonly stage = signal<'loading' | 'password' | 'error' | 'open'>('loading');
+  readonly creating = signal(false);
+  readonly busy = signal(false);
+  readonly failure = signal('');
   readonly store = inject(MemoStore);
 
   private readonly telegram = inject(TelegramService);
@@ -48,8 +116,7 @@ export class AppComponent {
 
   constructor() {
     this.telegram.init();
-    // Сначала показываем локальные данные, затем в фоне сверяемся с облаком.
-    void this.store.load().then(() => this.sync.start());
+    void this.prepare();
 
     this.router.events
       .pipe(
@@ -57,6 +124,42 @@ export class AppComponent {
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe((event) => this.onNavigated(event.urlAfterRedirects));
+  }
+
+  retry(): void {
+    window.location.reload();
+  }
+
+  private async prepare(): Promise<void> {
+    try {
+      this.creating.set(await this.vault.prepare());
+      this.stage.set('password');
+    } catch {
+      this.stage.set('error');
+    }
+  }
+
+  async unlock(input: HTMLInputElement, repeat: HTMLInputElement): Promise<void> {
+    if (this.busy()) return;
+    const password = input.value;
+    if (this.creating() && (password.trim().length < 14 || password !== repeat.value)) {
+      this.failure.set('Нужно не меньше 14 символов. Оба пароля должны совпадать.');
+      return;
+    }
+    this.busy.set(true);
+    this.failure.set('');
+    input.value = repeat.value = '';
+    try {
+      await this.vault.unlock(password);
+      await this.store.load();
+      await this.sync.start();
+      this.stage.set('open');
+    } catch {
+      if (this.creating() || this.store.isLoaded()) this.stage.set('error');
+      else this.failure.set('Не удалось открыть данные. Проверьте пароль и соединение.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   private onNavigated(url: string): void {

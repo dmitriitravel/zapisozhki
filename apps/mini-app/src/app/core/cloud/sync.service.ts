@@ -1,18 +1,19 @@
 import { DOCUMENT } from '@angular/common';
-import {
-  DestroyRef,
-  Injectable,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { DestroyRef, Injectable, effect, inject, signal, untracked } from '@angular/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { MemoRepository } from '../db/memo-repository.service';
 import { StoredImage } from '../models/interfaces';
 import { MemoStore } from '../store/memo-store.service';
 import { CloudAuthService } from './cloud-auth.service';
-import { dataUrlToBlob, imageStoragePath, storedImageFromBlob } from './cloud-images';
+import {
+  VaultService,
+  SEALED_BUCKET,
+  sealedPath,
+  protectBatch,
+  readBatch,
+  uploadSealed,
+  downloadSealed,
+} from '../privacy/vault.service';
 import {
   CloudSession,
   ImageOperation,
@@ -20,16 +21,10 @@ import {
   META_LAST_PULL_AT,
   RemoteCard,
   RemoteDeck,
-  STORAGE_BUCKET,
   SyncPullResponse,
   SyncStatus,
 } from './interfaces';
-import {
-  buildPushPlan,
-  isPayloadEmpty,
-  needsSnapshot,
-  splitPushPayload,
-} from './push-plan';
+import { buildPushPlan, isPayloadEmpty, needsSnapshot, splitPushPayload } from './push-plan';
 import { SupabaseClientService } from './supabase-client.service';
 
 /** Пауза после локального изменения перед отправкой — чтобы склеить серию правок. */
@@ -66,6 +61,7 @@ interface CycleOptions {
 export class SyncService {
   private readonly repository = inject(MemoRepository);
   private readonly store = inject(MemoStore);
+  private readonly vault = inject(VaultService);
   private readonly auth = inject(CloudAuthService);
   private readonly supabase = inject(SupabaseClientService);
   private readonly document = inject(DOCUMENT);
@@ -83,6 +79,7 @@ export class SyncService {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private lastPullAt = 0;
+  private checkedLegacy = false;
 
   private readonly onOnline = (): void => {
     void this.request({ pull: true });
@@ -106,7 +103,7 @@ export class SyncService {
   }
 
   /** Запускает фоновую синхронизацию (вызывается один раз после загрузки базы). */
-  start(): void {
+  async start(): Promise<void> {
     if (this.started) {
       return;
     }
@@ -133,7 +130,7 @@ export class SyncService {
       this.clearTimers();
     });
 
-    void this.request({ pull: true });
+    await this.request({ pull: true });
   }
 
   /** Принудительная синхронизация (кнопка в настройках). */
@@ -153,13 +150,8 @@ export class SyncService {
         return null;
       }
       this.session = session;
-      const { data, error } = await client.storage
-        .from(STORAGE_BUCKET)
-        .download(imageStoragePath(session.userId, imageId));
-      if (error || !data) {
-        return null;
-      }
-      const image = await storedImageFromBlob(imageId, data);
+      this.vault.assertOwner(session.userId);
+      const image = await downloadSealed(client, session.userId, this.vault.cipher, imageId);
       await this.repository.putImageFromCloud(image);
       return image;
     } catch {
@@ -230,38 +222,33 @@ export class SyncService {
     }
   }
 
-  /**
-   * Привязка устройства к аккаунту: при первом входе локальные данные отправляются
-   * в облако целиком; если вошёл другой пользователь — локальные данные очищаются.
-   */
   private async ensureAccount(session: CloudSession): Promise<void> {
-    const known = await this.repository.getMeta(META_CLOUD_USER_ID);
-    if (known === session.userId) {
-      return;
+    this.vault.assertOwner(session.userId);
+    if ((await this.repository.getMeta(META_CLOUD_USER_ID)) !== session.userId) {
+      throw new Error('Сменился аккаунт. Откройте приложение заново');
     }
-    if (known === null) {
-      await this.repository.enqueueSnapshot();
-    } else {
-      await this.repository.clearAllLocal();
-      await this.store.reload();
-    }
-    await this.repository.setMeta(META_CLOUD_USER_ID, session.userId);
   }
 
   private async pull(client: SupabaseClient): Promise<void> {
     const sinceMeta = await this.repository.getMeta(META_LAST_PULL_AT);
-    const since = typeof sinceMeta === 'number' ? sinceMeta : null;
+    const since = this.checkedLegacy && typeof sinceMeta === 'number' ? sinceMeta : null;
     const { data, error } = await client.rpc('sync_pull', { since });
     if (error) {
       throw new Error(`Загрузка из облака: ${error.message}`);
     }
-    const batch = normalizeBatch(data);
+    if (!data || !Array.isArray(data.cards) || !Array.isArray(data.decks))
+      throw new Error('Неполный ответ облака');
+    const batch = await readBatch(this.vault.cipher, normalizeBatch(data));
     const result = await this.repository.applyRemoteBatch(batch);
     await this.repository.setMeta(META_LAST_PULL_AT, batch.serverTime - PULL_OVERLAP_MS);
     this.lastPullAt = Date.now();
 
     if (result.changed) {
       await this.store.reload();
+    }
+    if (!this.checkedLegacy) {
+      await this.vault.finishMigration(client, batch);
+      this.checkedLegacy = true;
     }
     if (result.missingImageIds.length > 0) {
       void this.downloadImages(result.missingImageIds);
@@ -276,25 +263,30 @@ export class SyncService {
     const snapshot = needsSnapshot(records) ? await this.repository.getSnapshot() : null;
     const plan = buildPushPlan(records, snapshot);
 
-    if (plan.payload.replaceAll) {
-      await this.clearRemoteImages(client, session.userId);
-    }
     await this.uploadImages(
       client,
       session.userId,
       plan.images.filter((operation) => operation.kind === 'upload')
     );
 
-    for (const payload of splitPushPayload(plan.payload)) {
+    // Restore in a single RPC, so a failed request cannot leave a partial collection.
+    for (const payload of plan.payload.replaceAll
+      ? [plan.payload]
+      : splitPushPayload(plan.payload)) {
       if (isPayloadEmpty(payload)) {
         continue;
       }
-      const { error } = await client.rpc('sync_push', { payload });
+      const { error } = await client.rpc('sync_push', {
+        payload: await protectBatch(this.vault.cipher, payload),
+      });
       if (error) {
         throw new Error(`Отправка в облако: ${error.message}`);
       }
     }
 
+    if (plan.payload.replaceAll && snapshot) {
+      await this.clearRemoteImages(client, session.userId, snapshot.imageIds);
+    }
     await this.removeImages(
       client,
       session.userId,
@@ -310,19 +302,12 @@ export class SyncService {
   ): Promise<void> {
     for (const { imageId } of operations) {
       const image = await this.repository.getImage(imageId);
-      const blob = image ? dataUrlToBlob(image.dataUrl) : null;
-      if (!blob) {
+      if (!image) {
+        const stillUsed = (await this.repository.getAllCards()).some((c) => c.imageId === imageId);
+        if (stillUsed) throw new Error('Не найдено изображение для отправки');
         continue;
       }
-      const { error } = await client.storage
-        .from(STORAGE_BUCKET)
-        .upload(imageStoragePath(userId, imageId), blob, {
-          contentType: blob.type,
-          upsert: true,
-        });
-      if (error) {
-        throw new Error(`Загрузка изображения: ${error.message}`);
-      }
+      await uploadSealed(client, userId, this.vault.cipher, image);
     }
   }
 
@@ -334,19 +319,27 @@ export class SyncService {
     if (operations.length === 0) {
       return;
     }
-    const paths = operations.map(({ imageId }) => imageStoragePath(userId, imageId));
+    const paths = operations.map(({ imageId }) =>
+      sealedPath(userId, this.vault.cipher.salt, imageId)
+    );
     // Удаление — best effort: отсутствующий файл не должен блокировать очередь.
-    await client.storage.from(STORAGE_BUCKET).remove(paths);
+    await client.storage.from(SEALED_BUCKET).remove(paths);
   }
 
-  /** Перед полной заменой данных (restore) чистим папку пользователя в Storage. */
-  private async clearRemoteImages(client: SupabaseClient, userId: string): Promise<void> {
+  /** После успешного восстановления удаляем только устаревшие файлы. */
+  private async clearRemoteImages(
+    client: SupabaseClient,
+    userId: string,
+    keep: readonly string[]
+  ): Promise<void> {
     const { data } = await client.storage
-      .from(STORAGE_BUCKET)
-      .list(userId, { limit: STORAGE_LIST_LIMIT });
-    const names = (data ?? []).map((object) => `${userId}/${object.name}`);
+      .from(SEALED_BUCKET)
+      .list(userId + '/' + this.vault.cipher.salt, { limit: STORAGE_LIST_LIMIT });
+    const names = (data ?? [])
+      .filter((o) => !keep.includes(o.name))
+      .map((o) => sealedPath(userId, this.vault.cipher.salt, o.name));
     if (names.length > 0) {
-      await client.storage.from(STORAGE_BUCKET).remove(names);
+      await client.storage.from(SEALED_BUCKET).remove(names);
     }
   }
 

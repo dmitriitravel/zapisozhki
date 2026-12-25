@@ -1,0 +1,54 @@
+-- Exercise both generations of sync with throwaway users in the CI fixture.
+begin;
+insert into auth.users values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
+insert into public.profiles(user_id,telegram_id) select id, row_number() over () from auth.users;
+set local role authenticated;
+set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
+select public.sync_push('{"decks":[{"id":"d","title":"sample","createdAt":1,"updatedAt":1}],"cards":[{"id":"c","deckId":"d","question":"sample","answer":"demo","imageId":"i","createdAt":1,"updatedAt":1}],"settings":{"updatedAt":1,"value":{}}}');
+do $$
+begin
+  assert public.sync_pull(null)->'cards'->0->>'answer' = 'demo';
+  begin
+    perform public.enable_memo_vault('{"salt":"aaaaaaaaaaaaaaaaaaaaaa","check":"memo1.test","decks":[],"cards":[]}');
+    raise exception 'Partial migration accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'Decks changed during encryption' then raise; end if;
+  end;
+  assert not exists (select from public.memo_vaults);
+  assert (select question from public.cards)='sample';
+end; $$;
+insert into storage.objects(bucket_id,name) values('memo-encrypted',auth.uid()::text||'/aaaaaaaaaaaaaaaaaaaaaa/i');
+select public.enable_memo_vault('{"salt":"aaaaaaaaaaaaaaaaaaaaaa","check":"memo1.test","decks":[{"id":"d","title":"memo1.deck","updatedAt":1}],"cards":[{"id":"c","deckId":"d","imageId":"i","updatedAt":1,"question":"memo1.card"}]}');
+select public.sync_push('{"vaultSalt":"aaaaaaaaaaaaaaaaaaaaaa","cards":[{"id":"c2","deckId":"d","question":"memo1.more","createdAt":2,"updatedAt":2}]}');
+do $$
+begin
+  assert jsonb_array_length(public.sync_pull(null)->'cards')=2;
+  assert (select count(*) from public.cards where question like 'memo1.%' and answer='')=2;
+  begin
+    perform public.sync_push('{"replaceAll":true}');
+    raise exception 'Old client must not clear protected data';
+  exception when raise_exception then
+    if sqlerrm not like 'Vault state changed%' then raise; end if;
+  end;
+end; $$;
+set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
+do $$
+begin
+  assert jsonb_array_length(public.sync_pull(null)->'cards')=0;
+  assert not exists (select from public.decks);
+  assert not exists (select from public.cards);
+  assert not exists (select from public.memo_vaults);
+  assert not exists (select from storage.objects);
+  assert not has_column_privilege('public.profiles','telegram_id','update');
+end; $$;
+set local role anon;
+do $$
+begin
+  assert not exists (select from public.cards);
+  assert not exists (select from public.decks);
+  assert not exists (select from storage.objects);
+  assert not has_function_privilege('public.sync_pull(bigint)','execute');
+  assert not has_function_privilege('public.sync_push(jsonb)','execute');
+  assert not has_function_privilege('public.enable_memo_vault(jsonb)','execute');
+end; $$;
+rollback;
