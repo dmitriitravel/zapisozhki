@@ -16,7 +16,12 @@ import { IconComponent } from '../icon/icon.component';
   imports: [IconComponent, CardStateBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="item" (click)="open.emit(card())">
+    <div class="item"
+      tabindex="0"
+      (keydown.enter)="$event.target === $event.currentTarget && open.emit(card())"
+      (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault()"
+      (keyup.space)="$event.target === $event.currentTarget && open.emit(card())"
+      (click)="open.emit(card())">
       <div class="item__thumb">
         @if (card().thumbnailDataUrl; as thumb) {
           <img class="item__img" [src]="thumb" alt="" loading="lazy" />

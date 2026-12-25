@@ -53,6 +53,10 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+      - name: Verify PIN in Chrome
+        if: always()
+        run: node tools/smoke-pin.mjs
+
   isolation:
     runs-on: ubuntu-latest
     permissions:

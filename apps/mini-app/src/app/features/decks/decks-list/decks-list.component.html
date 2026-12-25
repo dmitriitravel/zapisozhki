@@ -28,7 +28,12 @@
     </p>
     <div class="decks">
       @for (item of items(); track item.deck.id) {
-        <div class="deck" [class.deck--inactive]="!item.deck.isActive" (click)="openDeck(item.deck.id)">
+        <div class="deck" [class.deck--inactive]="!item.deck.isActive"
+          tabindex="0"
+          (keydown.enter)="$event.target === $event.currentTarget && openDeck(item.deck.id)"
+          (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault()"
+          (keyup.space)="$event.target === $event.currentTarget && openDeck(item.deck.id)"
+          (click)="openDeck(item.deck.id)">
           <span class="deck__emoji">{{ item.deck.emoji }}</span>
           <span class="deck__body">
             <span class="deck__title">{{ item.deck.title }}</span>

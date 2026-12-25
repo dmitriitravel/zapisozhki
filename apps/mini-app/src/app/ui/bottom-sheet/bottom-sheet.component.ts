@@ -17,7 +17,7 @@ import { IconComponent } from '../icon/icon.component';
   imports: [IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="backdrop" (click)="closed.emit()"></div>
+    <button type="button" tabindex="-1" class="backdrop" aria-label="Закрыть" (click)="closed.emit()"></button>
     <div class="sheet" role="dialog" [attr.aria-label]="title()">
       <div class="sheet__grabber"></div>
       <div class="sheet__top">
@@ -44,6 +44,8 @@ import { IconComponent } from '../icon/icon.component';
       justify-content: flex-end;
     }
     .backdrop {
+      border: none;
+      padding: 0;
       position: absolute;
       inset: 0;
       background: rgba(0, 0, 0, 0.4);

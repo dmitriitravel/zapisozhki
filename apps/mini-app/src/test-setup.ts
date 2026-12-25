@@ -12,11 +12,14 @@ Object.assign(globalThis, {
     globalThis.structuredClone ??
     (<T>(value: T): T => {
       // Match IndexedDB structured cloning for non-exportable CryptoKey objects.
-      const {port1,port2}=new MessageChannel();
+      const { port1, port2 } = new MessageChannel();
       try {
         port1.postMessage(value);
         return receiveMessageOnPort(port2)?.message as T;
-      } finally { port1.close(); port2.close(); }
+      } finally {
+        port1.close();
+        port2.close();
+      }
     }),
 });
 

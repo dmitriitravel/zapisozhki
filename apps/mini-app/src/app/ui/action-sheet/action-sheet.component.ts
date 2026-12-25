@@ -14,7 +14,7 @@ import { ActionSheetOption } from '../interfaces';
   imports: [IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="backdrop" (click)="closed.emit()"></div>
+    <button type="button" tabindex="-1" class="backdrop" aria-label="Закрыть" (click)="closed.emit()"></button>
     <div class="sheet" role="dialog" [attr.aria-label]="title()">
       @if (title()) {
         <div class="sheet__title">{{ title() }}</div>
@@ -53,6 +53,8 @@ import { ActionSheetOption } from '../interfaces';
       justify-content: flex-end;
     }
     .backdrop {
+      border: none;
+      padding: 0;
       position: absolute;
       inset: 0;
       background: rgba(0, 0, 0, 0.4);

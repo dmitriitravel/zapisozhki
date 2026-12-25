@@ -109,7 +109,8 @@ describe('Account and content protection', () => {
     await expect(db.select('bob')).rejects.toThrow();
     const reopened = new AppDatabase();
     const header = await reopened.select('alice');
-    await reopened.unlock('alice', key, header!);
+    if (!header) throw new Error('Missing vault header');
+    await reopened.unlock('alice', key, header);
     expect(await (await reopened.getDb()).count('outbox')).toBe(3);
     expect((await repo.getImage('img'))?.dataUrl).toBe('PrivateImage');
     expect((await repo.getAllCards())[0].question).toBe('PrivateQuestion');
