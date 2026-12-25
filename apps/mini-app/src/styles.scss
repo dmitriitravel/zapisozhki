@@ -511,3 +511,11 @@ a {
   background: var(--memo-bg);
   &:focus { outline: 2px solid var(--memo-accent); }
 }
+
+.memo-vault-input.pin-digits {
+  text-align: center;
+  font-size: 22px;
+  letter-spacing: .5em;
+  padding-left: calc(12px + .5em);
+  font-variant-numeric: tabular-nums;
+}

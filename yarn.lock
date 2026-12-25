@@ -136,7 +136,7 @@
     "@jridgewell/gen-mapping" "^0.3.5"
     "@jridgewell/trace-mapping" "^0.3.24"
 
-"@angular-devkit/architect@0.2102.34":
+"@angular-devkit/architect@0.2102.34", "@angular-devkit/architect@>= 0.2100.0 < 0.2200.0":
   version "0.2102.34"
   resolved "https://registry.npmjs.org/@angular-devkit/architect/-/architect-0.2102.34.tgz#69b86cc19a13ddfee3e10a1fe082eae2ea7b778f"
   integrity sha512-EqIUmMnNa+wzU5RSRwyRfoKRYdrHHz0UUwztUw1l/mYFqnDhd5ud9wG2jlfX7f283HKqU20+MvGhmrwnPRAbrA==
@@ -214,7 +214,7 @@
     "@angular-devkit/architect" "0.2102.34"
     rxjs "7.8.2"
 
-"@angular-devkit/core@21.2.34":
+"@angular-devkit/core@21.2.34", "@angular-devkit/core@>= 21.0.0 < 22.0.0":
   version "21.2.34"
   resolved "https://registry.npmjs.org/@angular-devkit/core/-/core-21.2.34.tgz#862486dec352df8b26add934db8bd10721ed310f"
   integrity sha512-6i6lJHDLRHaXpOL6erMTCFUwbx9pJKZ9t6MQXuwc07H30z/6BzF0WuSJBf1ZzhV4m1vnNi12xfDZ39P/szoCcw==
@@ -226,7 +226,7 @@
     rxjs "7.8.2"
     source-map "0.7.6"
 
-"@angular-devkit/schematics@21.2.34":
+"@angular-devkit/schematics@21.2.34", "@angular-devkit/schematics@>= 21.0.0 < 22.0.0":
   version "21.2.34"
   resolved "https://registry.npmjs.org/@angular-devkit/schematics/-/schematics-21.2.34.tgz#d9503eb423bf971dcd40b2e44726aef3607dfb69"
   integrity sha512-Hw9/98JkmuTgekpWjFSUgxK4+TDNKdHsOIDSdcFEFHW3kjd4/FHArwX3bhYW2cd6GUZut3b6oBnHllOFuaWlSQ==
@@ -236,6 +236,14 @@
     magic-string "0.30.21"
     ora "9.3.0"
     rxjs "7.8.2"
+
+"@angular-eslint/builder@21.4.0":
+  version "21.4.0"
+  resolved "https://registry.npmjs.org/@angular-eslint/builder/-/builder-21.4.0.tgz#56eb8f44b46555c0d27c17156fe311d206bb13de"
+  integrity sha512-3kgGmrVaCYbLtDjC8g4BmMBbdz4thsOB8/NYly8JtXM8EuDZEk5Pz6VTRpJR02ARprwayraTTmhyvq6OGBlQ9w==
+  dependencies:
+    "@angular-devkit/architect" ">= 0.2100.0 < 0.2200.0"
+    "@angular-devkit/core" ">= 21.0.0 < 22.0.0"
 
 "@angular-eslint/bundled-angular-compiler@21.4.0":
   version "21.4.0"
@@ -260,6 +268,19 @@
     "@angular-eslint/bundled-angular-compiler" "21.4.0"
     "@angular-eslint/utils" "21.4.0"
     ts-api-utils "^2.1.0"
+
+"@angular-eslint/schematics@21.4.0":
+  version "21.4.0"
+  resolved "https://registry.npmjs.org/@angular-eslint/schematics/-/schematics-21.4.0.tgz#b3ea62021fadcaddcfcc8e84c9a719f383f5628c"
+  integrity sha512-crD6Hfxs7x5bN9FCqTZI7uVSiGvprfCS3MCPOpyIQl87bRr/9aNhnicJ3ROUHv+2A713BgPHIgiCII/bxzrfPw==
+  dependencies:
+    "@angular-devkit/core" ">= 21.0.0 < 22.0.0"
+    "@angular-devkit/schematics" ">= 21.0.0 < 22.0.0"
+    "@angular-eslint/eslint-plugin" "21.4.0"
+    "@angular-eslint/eslint-plugin-template" "21.4.0"
+    ignore "7.0.5"
+    semver "7.7.4"
+    strip-json-comments "3.1.1"
 
 "@angular-eslint/template-parser@21.4.0":
   version "21.4.0"
@@ -4823,7 +4844,7 @@
   resolved "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.24.tgz#b1a41a35fcfb1413564981be1bab04b46168961b"
   integrity sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==
 
-"@swc/types@^0.1.28":
+"@swc/types@^0.1.25", "@swc/types@^0.1.28":
   version "0.1.28"
   resolved "https://registry.npmjs.org/@swc/types/-/types-0.1.28.tgz#e3cd892383fba3b8904c40518bbe1265a50753f2"
   integrity sha512-V6Mnml8v09QALx6K0elJ7o9K/MkVDtW3t6L+7Ou/JcWtb3xwId2AH4FeOceySd2JaO87IMw4+6vSZxLm34LPbw==
@@ -5173,7 +5194,7 @@
   dependencies:
     "@types/yargs-parser" "*"
 
-"@typescript-eslint/eslint-plugin@^8.55.0":
+"@typescript-eslint/eslint-plugin@8.77.0", "@typescript-eslint/eslint-plugin@^8.55.0":
   version "8.77.0"
   resolved "https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.77.0.tgz#bed806f1612150d4bd7699252c5ebaa0308b8f27"
   integrity sha512-qmuBlHsAtV301V38eoukXa5A61kTrAk3RCl0CDdoHryCo3z0Sq0+o8KqtYoLFSX5BtSYprI8BabtDa9CYXjyLA==
@@ -5187,7 +5208,7 @@
     natural-compare "^1.4.0"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/parser@^8.55.0":
+"@typescript-eslint/parser@8.77.0", "@typescript-eslint/parser@^8.55.0":
   version "8.77.0"
   resolved "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.77.0.tgz#f555063d2dec92eca2b394bb12440150188801dc"
   integrity sha512-9M/kEOFLgqgTYZTymcJHmv/lt7+sF5dcvgr31AJkuM3aEPVpEzm7QFa+FnzbdhEAk6ZFWbMCClMwWKVUKTuKjQ==
@@ -5231,7 +5252,7 @@
     debug "^4.4.3"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/types@8.77.0", "@typescript-eslint/types@^8.77.0":
+"@typescript-eslint/types@8.77.0", "@typescript-eslint/types@^8.0.0", "@typescript-eslint/types@^8.55.0", "@typescript-eslint/types@^8.77.0":
   version "8.77.0"
   resolved "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.77.0.tgz#41dc6db9c9f4c6b914c6bcd6535efe85e6ee5ef6"
   integrity sha512-NHEz9nEsuZ/r0TdZsix3DesI3E6RYtkg/AjvomHxMQxh0/UCmLf9Ie2SJ08gxosqbygj/GHlMl//cnaIjxb8aA==
@@ -5251,7 +5272,7 @@
     tinyglobby "^0.2.15"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/utils@8.77.0", "@typescript-eslint/utils@^8.0.0":
+"@typescript-eslint/utils@8.77.0", "@typescript-eslint/utils@^8.0.0", "@typescript-eslint/utils@^8.55.0":
   version "8.77.0"
   resolved "https://registry.npmjs.org/@typescript-eslint/utils/-/utils-8.77.0.tgz#87f1be896a409557f5f19ad398f90f85146ad509"
   integrity sha512-KYzsvQe0SpAbLwxQr4QgCNhOl6Vq3HvcqS73GUsZbSWS2Q+XnyQkKB3PffGvMmwZabUfGBp7BVz7xSad077IOA==
@@ -5653,6 +5674,21 @@ algoliasearch@5.48.1:
     "@algolia/requester-browser-xhr" "5.48.1"
     "@algolia/requester-fetch" "5.48.1"
     "@algolia/requester-node-http" "5.48.1"
+
+angular-eslint@21.4.0:
+  version "21.4.0"
+  resolved "https://registry.npmjs.org/angular-eslint/-/angular-eslint-21.4.0.tgz#03e668b02377b565d472c0733e0b08e937e96218"
+  integrity sha512-LH7bWmtJvsubzwPoztnl1pWgI5X0VrfGTUITGSYcwn2J+SXuN/avzrKrxJmhUiIrNvLtfV+18GG6xZS1IGZdKg==
+  dependencies:
+    "@angular-devkit/core" ">= 21.0.0 < 22.0.0"
+    "@angular-devkit/schematics" ">= 21.0.0 < 22.0.0"
+    "@angular-eslint/builder" "21.4.0"
+    "@angular-eslint/eslint-plugin" "21.4.0"
+    "@angular-eslint/eslint-plugin-template" "21.4.0"
+    "@angular-eslint/schematics" "21.4.0"
+    "@angular-eslint/template-parser" "21.4.0"
+    "@typescript-eslint/types" "^8.0.0"
+    "@typescript-eslint/utils" "^8.0.0"
 
 ansi-colors@4.1.3:
   version "4.1.3"
@@ -7905,6 +7941,11 @@ ignore-walk@^8.0.0:
   integrity sha512-FCeMZT4NiRQGh+YkeKMtWrOmBgWjHjMJ26WQWrRQyoyzqevdaGSakUaJW5xQYmjLlUVk2qUnCjYVBax9EKKg8A==
   dependencies:
     minimatch "^10.0.3"
+
+ignore@7.0.5:
+  version "7.0.5"
+  resolved "https://registry.npmjs.org/ignore/-/ignore-7.0.5.tgz#4cb5f6cd7d4c7ab0365738c7aea888baa6d7efd9"
+  integrity sha512-Hs59xBNfUIunMFgWAbGX5cq6893IbWg4KnrjbYwX3tx0ztorVgTDA6B2sxf8ejHJ4wz8BqGUMYlnzNBer5NvGg==
 
 ignore@7.0.6:
   version "7.0.6"
@@ -11043,7 +11084,7 @@ strip-final-newline@^2.0.0:
   resolved "https://registry.npmjs.org/strip-final-newline/-/strip-final-newline-2.0.0.tgz#89b852fb2fcbe936f6f4b3187afb0a12c1ab58ad"
   integrity sha512-BrpvfNAE3dcvq7ll3xVumzjKjZQ5tI1sEUIKr3Uoks0XUl45St3FlatVqef9prk4jRDzhW6WZg+3bk93y6pLjA==
 
-strip-json-comments@^3.1.1:
+strip-json-comments@3.1.1, strip-json-comments@^3.1.1:
   version "3.1.1"
   resolved "https://registry.npmjs.org/strip-json-comments/-/strip-json-comments-3.1.1.tgz#31f1281b3832630434831c310c01cccda8cbe006"
   integrity sha512-6fPc+R4ihwqP6N/aIv2f1gMH8lOVtWQHoqC4yK6oSDVVocumAsfCqjkXnqiYMhmMwS/mEHLp7Vehlt3ql6lEig==
@@ -11366,6 +11407,16 @@ typed-assert@^1.0.8:
   version "1.0.9"
   resolved "https://registry.npmjs.org/typed-assert/-/typed-assert-1.0.9.tgz#8af9d4f93432c4970ec717e3006f33f135b06213"
   integrity sha512-KNNZtayBCtmnNmbo5mG47p1XsCyrx6iVqomjcZnec/1Y5GGARaxPs6r49RnSPeUP3YjNYiU9sQHAtY4BBvnZwg==
+
+typescript-eslint@^8.55.0:
+  version "8.77.0"
+  resolved "https://registry.npmjs.org/typescript-eslint/-/typescript-eslint-8.77.0.tgz#bb5d627d6697d02048e80b4abdb6ebf74f0b3509"
+  integrity sha512-OgpdWVYhYBTY3CTyfe6Wluttp/IMRrwh3SYrn8LUVhBxOfIK/1Jcdu000NXJnEhamyzYF8qCu20VOhXAiEXhng==
+  dependencies:
+    "@typescript-eslint/eslint-plugin" "8.77.0"
+    "@typescript-eslint/parser" "8.77.0"
+    "@typescript-eslint/typescript-estree" "8.77.0"
+    "@typescript-eslint/utils" "8.77.0"
 
 typescript@5.9.3:
   version "5.9.3"

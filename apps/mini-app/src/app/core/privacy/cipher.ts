@@ -4,6 +4,20 @@ export interface VaultHeader {
   salt: string;
   check: string;
 }
+export interface PinBox {
+  readonly salt: string;
+  readonly deviceKey: CryptoKey;
+  readonly iv: Uint8Array<ArrayBuffer>;
+  readonly localIv: Uint8Array<ArrayBuffer>;
+  readonly sealed: ArrayBuffer;
+}
+
+function pinContext(owner: string, header: VaultHeader, salt: string) {
+  return new TextEncoder().encode(
+    JSON.stringify(['memo-device-pin-v1', owner, header.salt, header.check, salt])
+  );
+}
+
 const CODEC = 'memo1.';
 const utf8 = new TextEncoder();
 function encode(data: Uint8Array): string {
@@ -25,19 +39,86 @@ export class VaultCipher {
   private constructor(private readonly key: CryptoKey, readonly salt: string) {}
 
   static async derive(password: string, salt: string): Promise<VaultCipher> {
+    return new VaultCipher(await this.keyFor(password, salt), salt);
+  }
+
+  private static async keyFor(
+    password: string,
+    salt: string,
+    exportable = false,
+    usage: KeyUsage[] = ['encrypt', 'decrypt']
+  ): Promise<CryptoKey> {
     if (!/^[\w-]{22}$/.test(salt) || encode(decode(salt)) !== salt)
       throw new Error('Повреждена соль ключа');
     const material = await crypto.subtle.importKey('raw', utf8.encode(password), 'PBKDF2', false, [
       'deriveKey',
     ]);
-    const key = await crypto.subtle.deriveKey(
+    return crypto.subtle.deriveKey(
       { name: 'PBKDF2', salt: decode(salt), iterations: 600000, hash: 'SHA-256' },
       material,
+      { name: 'AES-GCM', length: 256 },
+      exportable,
+      usage
+    );
+  }
+
+  // A transient key can be wrapped only during password-confirmed enrollment.
+  // The active vault key and the device key always stay non-extractable.
+  static async createPinBox(
+    owner: string,
+    header: VaultHeader,
+    password: string,
+    pin: string
+  ): Promise<PinBox> {
+    const temporary = await this.keyFor(password, header.salt, true);
+    await new VaultCipher(temporary, header.salt).verify(owner, header);
+    const deviceKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
+    const salt = freshSalt();
+    const pinKey = await this.keyFor(pin, salt, false, ['wrapKey', 'unwrapKey']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const localIv = crypto.getRandomValues(new Uint8Array(12));
+    const additionalData = pinContext(owner, header, salt);
+    const wrapped = await crypto.subtle.wrapKey('raw', temporary, pinKey, {
+      name: 'AES-GCM',
+      iv,
+      additionalData,
+    });
+    const sealed = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: localIv, additionalData },
+      deviceKey,
+      wrapped
+    );
+    return { salt, deviceKey, iv, localIv, sealed };
+  }
+
+  static async openPinBox(
+    owner: string,
+    header: VaultHeader,
+    box: PinBox,
+    pin: string
+  ): Promise<VaultCipher> {
+    const additionalData = pinContext(owner, header, box.salt);
+    const wrapped = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: box.localIv, additionalData },
+      box.deviceKey,
+      box.sealed
+    );
+    const pinKey = await this.keyFor(pin, box.salt, false, ['wrapKey', 'unwrapKey']);
+    const key = await crypto.subtle.unwrapKey(
+      'raw',
+      wrapped,
+      pinKey,
+      { name: 'AES-GCM', iv: box.iv, additionalData },
       { name: 'AES-GCM', length: 256 },
       false,
       ['encrypt', 'decrypt']
     );
-    return new VaultCipher(key, salt);
+    const cipher = new VaultCipher(key, header.salt);
+    await cipher.verify(owner, header);
+    return cipher;
   }
 
   async seal(context: string, value: unknown): Promise<string> {
