@@ -14,7 +14,8 @@ import {
 
 export const DB_NAME = 'memo-cards';
 /** v2: добавлены outbox (очередь на отправку в облако) и meta (состояние синхронизации). */
-export const DB_VERSION = 2;
+// Older clients must not reopen an encrypted database and write plaintext.
+export const DB_VERSION = 3;
 
 export interface MemoDbSchema extends DBSchema {
   decks: {
@@ -138,30 +139,43 @@ export class AppDatabase {
   }
 
   private open(name: string): Promise<MemoDb> {
-    return openDB<MemoDbSchema>(name, DB_VERSION, {
-      upgrade: (db, oldVersion) => {
-        if (oldVersion < 1) {
-          db.createObjectStore('decks', { keyPath: 'id' });
+    let blocked = false;
+    return new Promise<MemoDb>((resolve, reject) => {
+      openDB<MemoDbSchema>(name, DB_VERSION, {
+        blocked: () => {
+          blocked = true;
+          reject(new Error('Закройте остальные окна приложения'));
+        },
+        upgrade: (db, oldVersion) => {
+          if (oldVersion < 1) {
+            db.createObjectStore('decks', { keyPath: 'id' });
 
-          const cards = db.createObjectStore('cards', { keyPath: 'id' });
-          cards.createIndex('by-deck', 'deckId');
-          cards.createIndex('by-due', 'scheduling.dueAt');
+            const cards = db.createObjectStore('cards', { keyPath: 'id' });
+            cards.createIndex('by-deck', 'deckId');
+            cards.createIndex('by-due', 'scheduling.dueAt');
 
-          db.createObjectStore('images', { keyPath: 'id' });
+            db.createObjectStore('images', { keyPath: 'id' });
 
-          const reviewLog = db.createObjectStore('reviewLog', {
-            keyPath: 'id',
-          });
-          reviewLog.createIndex('by-reviewed-at', 'reviewedAt');
-          reviewLog.createIndex('by-card', 'cardId');
+            const reviewLog = db.createObjectStore('reviewLog', {
+              keyPath: 'id',
+            });
+            reviewLog.createIndex('by-reviewed-at', 'reviewedAt');
+            reviewLog.createIndex('by-card', 'cardId');
 
-          db.createObjectStore('settings', { keyPath: 'key' });
+            db.createObjectStore('settings', { keyPath: 'key' });
+          }
+          if (oldVersion < 2) {
+            db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+            db.createObjectStore('meta', { keyPath: 'key' });
+          }
+        },
+      }).then((db) => {
+        if (blocked) db.close();
+        else {
+          db.onversionchange = () => db.close();
+          resolve(db);
         }
-        if (oldVersion < 2) {
-          db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
-          db.createObjectStore('meta', { keyPath: 'key' });
-        }
-      },
+      }, reject);
     });
   }
 }

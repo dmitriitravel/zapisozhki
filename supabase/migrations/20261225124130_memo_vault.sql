@@ -22,6 +22,12 @@ values ('memo-encrypted','memo-encrypted',false,10485760,array['application/octe
 create policy encrypted_images_owner on storage.objects for all to authenticated
   using (bucket_id = 'memo-encrypted' and (storage.foldername(name))[1] = (select auth.uid())::text)
   with check (bucket_id = 'memo-encrypted' and (storage.foldername(name))[1] = (select auth.uid())::text);
+-- Refuse stale cleanup requests for images still used by the active collection.
+create policy protect_active_images on storage.objects as restrictive for delete to authenticated
+  using (bucket_id <> 'memo-encrypted' or not exists (
+    select from public.cards c join public.memo_vaults v on v.user_id=c.user_id
+    where c.user_id=(select auth.uid()) and c.deleted_at is null
+      and storage.objects.name=c.user_id::text || '/' || v.salt || '/' || c.image_id));
 -- Keep legacy downloads and cleanup available but block plain uploads after activation.
 create policy legacy_image_insert_guard on storage.objects as restrictive for insert to authenticated
   with check (bucket_id <> 'card-images' or not exists (select 1 from public.memo_vaults where user_id=(select auth.uid())));
@@ -55,9 +61,15 @@ begin
       where coalesce(e->>'question','') not like 'memo1.%' or coalesce(e->>'answer','') <> ''
       or e->>'thumbnailDataUrl' is not null)
   ) then raise exception 'Expected encrypted content'; end if;
+  if active_salt is not null and exists (
+    select from jsonb_array_elements(payload->'cards') e
+    where e->>'imageId' is not null and not exists (
+      select from storage.objects o where o.bucket_id='memo-encrypted'
+        and o.name=owner_id::text || '/' || active_salt || '/' || (e->>'imageId'))
+  ) then raise exception 'Image not saved'; end if;
   result := memo_internal.sync_push(payload);
   if exists (select from jsonb_array_elements(payload->'cards') e where not exists
-    (select from public.cards c where c.user_id=owner_id and c.id=e->>'id'))
+    (select from public.cards c where c.user_id=owner_id and c.id=e->>'id' and c.updated_at >= (e->>'updatedAt')::bigint))
   then raise exception 'Card not saved'; end if;
   return result;
 end;

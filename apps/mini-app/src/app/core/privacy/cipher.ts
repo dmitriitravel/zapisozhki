@@ -91,7 +91,7 @@ export class VaultCipher {
       c.answer,
       c.thumbnailDataUrl,
       c.deckId,
-      c.imageId,
+      c.imageId ?? null,
     ]);
     return { ...c, question, answer: '', thumbnailDataUrl: null };
   }
@@ -100,7 +100,8 @@ export class VaultCipher {
     const [question, answer, thumbnailDataUrl, deckId, imageId] = await this.open<
       [string, string, string | null, string, string | null]
     >('card/' + c.id, c.question);
-    if (c.deckId !== deckId || c.imageId !== imageId) throw new Error('Карточка повреждена');
+    if (c.deckId !== deckId || (c.imageId ?? null) !== imageId)
+      throw new Error('Карточка повреждена');
     return { ...c, question, answer, thumbnailDataUrl };
   }
 

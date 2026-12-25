@@ -465,6 +465,9 @@ export class MemoRepository {
         continue;
       }
       if (local && local.updatedAt >= remote.updatedAt) {
+        if (local.imageId && (await images.getKey(local.imageId)) === undefined) {
+          missingImageIds = [...missingImageIds, local.imageId];
+        }
         continue;
       }
       const deckExists = (await decks.getKey(remote.deckId)) !== undefined;

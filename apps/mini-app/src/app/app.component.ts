@@ -31,8 +31,8 @@ const ROOT_TABS: readonly string[] = ['/drilling', '/decks', '/library', '/more'
         @if (stage()==='error') {
         <h1>Доступ приостановлен</h1>
         <p>
-          Проверьте интернет и откройте приложение заново из Telegram. Не очищайте данные на
-          устройстве.
+          Закройте другие окна MemoCards. Проверьте интернет и откройте приложение заново из
+          Telegram. Не очищайте данные на устройстве.
         </p>
         <button class="memo-btn memo-btn--navy" (click)="retry()">Повторить</button>
         } @else {
@@ -153,6 +153,14 @@ export class AppComponent {
       await this.vault.unlock(password);
       await this.store.load();
       await this.sync.start();
+      if (
+        this.vault.onlineAccount &&
+        !this.store.decks().length &&
+        this.sync.status().state !== 'idle'
+      ) {
+        this.stage.set('error');
+        return;
+      }
       this.stage.set('open');
     } catch {
       if (this.creating() || this.store.isLoaded()) this.stage.set('error');

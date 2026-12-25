@@ -80,6 +80,7 @@ export class SyncService {
   private failures = 0;
   private lastPullAt = 0;
   private checkedLegacy = false;
+  private verifiedFirstCard = false;
 
   private readonly onOnline = (): void => {
     void this.request({ pull: true });
@@ -198,11 +199,12 @@ export class SyncService {
       this.session = session;
       await this.ensureAccount(session);
 
-      const pullDue = options.pull || Date.now() - this.lastPullAt > PULL_INTERVAL_MS;
-      if (pullDue) {
+      // Commit pending changes first. A stale pull must not replace local restores
+      // or reintroduce a card that has just been deleted on this device.
+      await this.flush(client, session);
+      if (options.pull || Date.now() - this.lastPullAt > PULL_INTERVAL_MS) {
         await this.pull(client);
       }
-      await this.flush(client, session);
 
       this.failures = 0;
       this.patchStatus({
@@ -246,12 +248,12 @@ export class SyncService {
     if (result.changed) {
       await this.store.reload();
     }
+    if (result.missingImageIds.length > 0) {
+      await this.downloadImages(result.missingImageIds);
+    }
     if (!this.checkedLegacy) {
       await this.vault.finishMigration(client, batch);
       this.checkedLegacy = true;
-    }
-    if (result.missingImageIds.length > 0) {
-      void this.downloadImages(result.missingImageIds);
     }
   }
 
@@ -276,11 +278,31 @@ export class SyncService {
       if (isPayloadEmpty(payload)) {
         continue;
       }
-      const { error } = await client.rpc('sync_push', {
-        payload: await protectBatch(this.vault.cipher, payload),
-      });
+      const sealed = await protectBatch(this.vault.cipher, payload);
+      const { error } = await client.rpc('sync_push', { payload: sealed });
       if (error) {
         throw new Error(`Отправка в облако: ${error.message}`);
+      }
+      const card = sealed.cards[0];
+      if (card && !this.verifiedFirstCard) {
+        // Check the first write in each session through a separate RLS-protected read.
+        const { data, error: readError } = await client
+          .from('cards')
+          .select('question,updated_at,deleted_at')
+          .eq('user_id', session.userId)
+          .eq('id', card.id)
+          .maybeSingle();
+        if (
+          readError ||
+          !data ||
+          data.updated_at < card.updatedAt ||
+          (data.updated_at === card.updatedAt &&
+            data.deleted_at === null &&
+            data.question !== card.question)
+        ) {
+          throw new Error('Облако не подтвердило сохранение карточки. Повторим отправку');
+        }
+        this.verifiedFirstCard = true;
       }
     }
 
@@ -308,6 +330,9 @@ export class SyncService {
         continue;
       }
       await uploadSealed(client, userId, this.vault.cipher, image);
+      const check = await downloadSealed(client, userId, this.vault.cipher, imageId);
+      if (check.dataUrl !== image.dataUrl)
+        throw new Error('Не удалось проверить отправленное изображение');
     }
   }
 
@@ -345,7 +370,10 @@ export class SyncService {
 
   private async downloadImages(imageIds: readonly string[]): Promise<void> {
     for (const imageId of imageIds) {
-      await this.downloadImage(imageId);
+      if (!(await this.downloadImage(imageId))) {
+        this.checkedLegacy = false;
+        throw new Error('Не все изображения загружены. Повторим загрузку');
+      }
     }
   }
 

@@ -22,6 +22,14 @@ select public.enable_memo_vault('{"salt":"aaaaaaaaaaaaaaaaaaaaaa","check":"memo1
 select public.sync_push('{"vaultSalt":"aaaaaaaaaaaaaaaaaaaaaa","cards":[{"id":"c2","deckId":"d","question":"memo1.more","createdAt":2,"updatedAt":2}]}');
 do $$
 begin
+  delete from storage.objects where bucket_id='memo-encrypted';
+  assert (select count(*) from storage.objects)=1;
+  begin
+    perform public.sync_push('{"vaultSalt":"aaaaaaaaaaaaaaaaaaaaaa","cards":[{"id":"c3","deckId":"d","question":"memo1.more","imageId":"missing","createdAt":3,"updatedAt":3}]}');
+    raise exception 'Missing image accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'Image not saved' then raise; end if;
+  end;
   assert jsonb_array_length(public.sync_pull(null)->'cards')=2;
   assert (select count(*) from public.cards where question like 'memo1.%' and answer='')=2;
   begin
