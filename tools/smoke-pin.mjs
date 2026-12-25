@@ -68,6 +68,16 @@ try {
   await enter('Пароль хранилища', password);
   await click('Открыть');
   await enabled();
+  await click('Изменить PIN');
+  await enter('Пароль хранилища', password);
+  const replacement = '831597';
+  await enter('Новый PIN-код', replacement);
+  await enter('Повторите PIN-код', replacement);
+  await click('Сохранить PIN');
+  await pinSettings.getByRole('button', { name: 'Отключить', exact: true }).waitFor();
+  await page.reload();
+  await loginPin(replacement);
+  await enabled();
   await click('Отключить');
   await enter('Пароль хранилища', password);
   await click('Отключить PIN');
@@ -75,8 +85,30 @@ try {
   await page.reload();
   await heading('Открыть карточки');
   assert.equal(await page.getByText('Войти по PIN-коду').count(), 0);
+  await enter('Пароль хранилища', password);
+  await click('Открыть');
+  await click('Включить PIN');
+  await enter('Пароль хранилища', password);
+  await enter('Новый PIN-код', pin);
+  await enter('Повторите PIN-код', pin);
+  await click('Сохранить PIN');
+  await enabled();
+  for (let remaining = 4; remaining >= 0; remaining--) {
+    await page.reload();
+    await loginPin('036418');
+    if (remaining > 0) {
+      await page.getByRole('alert').filter({ hasText: String(remaining) }).waitFor();
+    }
+  }
+  await heading('Открыть карточки');
+  await page.getByRole('alert').filter({ hasText: 'отключён' }).waitFor();
+  await page.reload();
+  await heading('Открыть карточки');
+  await enter('Пароль хранилища', password);
+  await click('Открыть');
+  await pinSettings.getByText('Включить PIN', { exact: true }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('PIN setup, mismatch, retry, browser restart, password fallback and removal passed.');
+  console.log('PIN setup, mismatch, retry, browser restart, password fallback, change, removal and five-attempt limit passed.');
 } finally {
   await browser.close();
 }

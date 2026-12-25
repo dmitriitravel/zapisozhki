@@ -1,4 +1,9 @@
 import 'fake-indexeddb/auto';
+import { TestBed } from '@angular/core/testing';
+import { TelegramService } from '@memo/shared/telegram';
+import { CloudAuthService } from '../cloud/cloud-auth.service';
+import { SupabaseClientService } from '../cloud/supabase-client.service';
+import { VaultService } from './vault.service';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { DevicePin, PIN_STORAGE, PinAttemptError, validPin } from './device-pin';
@@ -61,6 +66,63 @@ describe('Device PIN', () => {
     await expect(
       (await VaultCipher.derive(password, header.salt)).verify('alice', header)
     ).resolves.toBeUndefined();
+  }, 15000);
+
+  it('accepts a correct fifth attempt and serializes attempts from simultaneous tabs', async () => {
+    await alice.save(password, pin);
+    const failures = await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        try {
+          await new DevicePin('alice', header).unlock('472861');
+          return -1;
+        } catch (error) {
+          if (!(error instanceof PinAttemptError)) throw error;
+          return error.remaining;
+        }
+      })
+    );
+    expect(failures.sort()).toEqual([1, 2, 3, 4]);
+    await alice.unlock(pin);
+    expect(await alice.enabled()).toBe(true);
+    await expect(alice.unlock('472861')).rejects.toMatchObject({ remaining: 4 });
+  }, 15000);
+
+  it('requires a verified Telegram session and uses the existing cloud vault for PIN login', async () => {
+    await alice.save(password, pin);
+    const protectedCard = await key.seal('card/x', 'test content');
+    let verified = false;
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({
+        data: { salt: header.salt, key_check: header.check },
+        error: null,
+      }),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: TelegramService, useValue: { isAvailable: () => true } },
+        {
+          provide: CloudAuthService,
+          useValue: { ensureSession: async () => (verified ? { userId: 'alice' } : null) },
+        },
+        {
+          provide: SupabaseClientService,
+          useValue: { getClient: async () => ({ from: () => query }) },
+        },
+      ],
+    });
+    const vault = TestBed.inject(VaultService);
+    await expect(vault.prepare()).rejects.toThrow();
+    await expect(vault.unlockWithPin(pin)).rejects.toThrow();
+    expect(vault.pinEnabled()).toBe(false);
+    verified = true;
+    expect(await vault.prepare()).toBe(false);
+    expect(vault.pinEnabled()).toBe(true);
+    await vault.unlockWithPin(pin);
+    expect(await vault.cipher.open('card/x', protectedCard)).toBe('test content');
+    await vault.disablePin(password);
+    expect(await alice.enabled()).toBe(false);
   }, 15000);
 
   it('resets failures after success and requires a valid password for replacement and removal', async () => {

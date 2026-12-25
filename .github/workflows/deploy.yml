@@ -32,29 +32,26 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile
-      - run: yarn nx run-many -t lint test --skip-nx-cache
+      - run: yarn nx run-many -t lint test --skip-nx-cache --outputStyle=stream
         env:
           NX_DAEMON: 'false'
 
       - name: Build bot
-        if: always()
         run: yarn nx build bot --skip-nx-cache
         env:
           NX_DAEMON: 'false'
       - name: Build before publishing
-        if: always()
         run: yarn nx build mini-app --base-href "/${{ github.event.repository.name }}/" --skip-nx-cache
         env:
           NX_DAEMON: 'false'
 
       - name: Verify PIN in Chrome
-        if: always()
         run: node tools/smoke-pin.mjs
 
   isolation:
@@ -72,7 +69,7 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 3s
           --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test migrations, sync and owner policies on an isolated database
         env:
           PGHOST: 127.0.0.1
@@ -94,7 +91,7 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: supabase/setup-cli@v1
         with:
           version: latest
@@ -169,8 +166,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: yarn

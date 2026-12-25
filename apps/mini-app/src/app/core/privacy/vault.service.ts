@@ -8,7 +8,6 @@ import { STORAGE_BUCKET, SyncPullResponse, SyncPushPayload } from '../cloud/inte
 import { StoredImage } from '../models/interfaces';
 import { AppDatabase } from '../db/app-database';
 import { VaultCipher, VaultHeader, freshSalt } from './cipher';
-
 import { DevicePin, PinAttemptError } from './device-pin';
 
 export class VaultActivationError extends Error {}
@@ -96,6 +95,10 @@ export class VaultService {
   }
 
   async prepare(): Promise<boolean> {
+    this.enabledState.set(false);
+    this.devicePin = null;
+    this.header = null;
+    this.owner = '';
     if (!this.telegram.isAvailable() && !this.telegram.getInitData()) {
       this.owner = 'guest';
       this.header = await this.database.select(this.owner);

@@ -61,17 +61,29 @@ export class DevicePin {
     try {
       const db = await this.database();
       const record = { revision: freshSalt(), box, failures: 0 };
-      await db.put('pins', record, this.id);
-      // Some webviews do not preserve CryptoKey objects across structured cloning.
-      const saved = await db.get('pins', this.id);
-      if (
-        !saved?.box ||
-        saved.revision !== record.revision ||
-        saved.box.deviceKey?.extractable !== false
-      ) {
-        throw new Error('Key storage unavailable');
+      // Verify the clone before replacing an existing PIN. Older webviews may
+      // not support persisting CryptoKey even when Web Crypto is available.
+      const clone: PinBox = structuredClone(box);
+      if (clone.deviceKey?.extractable !== false) throw new Error('Key storage unavailable');
+      await VaultCipher.openPinBox(this.owner, this.header, clone, pin);
+      const tx = db.transaction('pins', 'readwrite');
+      try {
+        await tx.store.put(record, this.id);
+        const saved = await tx.store.get(this.id);
+        if (
+          !saved?.box ||
+          saved.revision !== record.revision ||
+          saved.box.deviceKey?.extractable !== false ||
+          saved.box.sealed?.byteLength !== box.sealed.byteLength
+        ) {
+          tx.abort();
+          throw new Error('Key storage unavailable');
+        }
+        await tx.done;
+      } catch (error) {
+        await tx.done.catch(() => undefined);
+        throw error;
       }
-      await VaultCipher.openPinBox(this.owner, this.header, saved.box, pin);
     } catch {
       throw new Error('Устройство не сохранило ключ. Используйте пароль хранилища.');
     }
