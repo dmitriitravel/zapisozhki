@@ -64,6 +64,58 @@ jobs:
             TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
             TELEGRAM_WEBHOOK_SECRET="${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" \
             WEB_APP_URL="${{ vars.WEB_APP_URL }}"
+      - name: Register and verify Telegram webhook
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: |
+          node <<'NODE'
+          const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret } = process.env;
+          const url = 'https://qwzvymlxpuptdwudfeuf.supabase.co/functions/v1/telegram-bot';
+          async function telegram(method, body = {}) {
+            const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+            const data = await response.json();
+            if (!response.ok || !data.ok) {
+              console.error(method + ' rejected by Telegram: HTTP ' + response.status);
+              throw new Error();
+            }
+            return data.result;
+          }
+          async function main() {
+            if (!token || !secret || process.env.PROJECT_REF !== 'qwzvymlxpuptdwudfeuf') {
+              console.error('Missing secrets or unexpected Supabase project');
+              throw new Error();
+            }
+            const me = await telegram('getMe');
+            if (me.username !== 'zapisochki1493_bot') {
+              console.error('Unexpected Telegram bot. Check TELEGRAM_BOT_TOKEN.');
+              throw new Error();
+            }
+            const before = await telegram('getWebhookInfo');
+            console.log('Webhook before deploy:', !before.url ? 'unset' : before.url === url ? 'matched' : 'different',
+              'pending:', before.pending_update_count);
+            const start = Math.floor(Date.now() / 1000);
+            await telegram('setWebhook', {
+              url, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false
+            });
+            await new Promise(resolve => setTimeout(resolve, 5000));
+            const after = await telegram('getWebhookInfo');
+            console.log('Webhook matches:', after.url === url, 'pending:', after.pending_update_count);
+            if (after.url !== url || after.last_error_date >= start) {
+              console.error('Telegram webhook verification failed');
+              throw new Error();
+            }
+          }
+          main().catch(() => {
+            console.error('Telegram setup failed. No credentials or message contents logged.');
+            process.exitCode = 1;
+          });
+          NODE
 
   pages:
     needs: checks
