@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { TelegramService } from '@memo/shared/telegram';
+import { PinSettingsComponent } from './pin-settings.component';
 import { BackupService } from '../../core/backup/backup.service';
 import { SyncService } from '../../core/cloud/sync.service';
 import { SyncStatus } from '../../core/cloud/interfaces';
@@ -49,6 +50,7 @@ const USER_NAME_SAVE_DELAY_MS = 400;
   standalone: true,
   imports: [
     PageHeaderComponent,
+    PinSettingsComponent,
     IconComponent,
     AvatarComponent,
     ActivityChartComponent,
@@ -186,7 +188,9 @@ export class MoreComponent implements OnInit {
       return;
     }
     const confirmed = await this.telegram.showConfirm(
-      `Заменить текущие данные копией от ${formatDate(summary.exportedAt)}? Изображения в облачной копии не хранятся.`
+      `Заменить текущие данные копией от ${formatDate(
+        summary.exportedAt
+      )}? Изображения в облачной копии не хранятся.`
     );
     if (!confirmed) {
       return;
@@ -227,7 +231,7 @@ export class MoreComponent implements OnInit {
     await this.run('import', async () => {
       const password = this.importPassword();
       this.importPassword.set('');
-      const summary = await this.backup.importFromFile(file,password);
+      const summary = await this.backup.importFromFile(file, password);
       this.toast.success(
         `Импортировано: ${formatCount(summary.cardCount, ['карточка', 'карточки', 'карточек'])}`
       );
@@ -284,19 +288,29 @@ function describeSync(status: SyncStatus): SyncPresentation {
     status.state === 'idle'
       ? 'cloud-check'
       : status.state === 'error' || status.state === 'offline'
-        ? 'cloud-off'
-        : 'cloud';
+      ? 'cloud-off'
+      : 'cloud';
   switch (status.state) {
     case 'disabled':
       return { icon, title: 'Облако отключено', subtitle: status.message, tone: 'muted' };
     case 'unauthenticated':
       return { icon, title: 'Нет входа', subtitle: status.message, tone: 'muted' };
     case 'syncing':
-      return { icon, title: 'Синхронизация…', subtitle: 'Сверяем данные с облаком', tone: 'accent' };
+      return {
+        icon,
+        title: 'Синхронизация…',
+        subtitle: 'Сверяем данные с облаком',
+        tone: 'accent',
+      };
     case 'offline':
       return { icon, title: 'Нет сети', subtitle: `${status.message}${pending}`, tone: 'warning' };
     case 'error':
-      return { icon, title: 'Ошибка синхронизации', subtitle: `${status.message}${pending}`, tone: 'danger' };
+      return {
+        icon,
+        title: 'Ошибка синхронизации',
+        subtitle: `${status.message}${pending}`,
+        tone: 'danger',
+      };
     case 'idle':
       return {
         icon,

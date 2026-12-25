@@ -8,14 +8,15 @@ import { ToastService } from '../../core/toast/toast.service';
   template: `
     <div class="stack" aria-live="polite">
       @for (message of toast.messages(); track message.id) {
-        <div
+        <button
+          type="button"
           class="toast"
           [class.toast--success]="message.kind === 'success'"
           [class.toast--error]="message.kind === 'error'"
           (click)="toast.dismiss(message.id)"
         >
           {{ message.text }}
-        </div>
+        </button>
       }
     </div>
   `,
@@ -32,6 +33,8 @@ import { ToastService } from '../../core/toast/toast.service';
       pointer-events: none;
     }
     .toast {
+      border: none;
+      font: inherit;
       pointer-events: auto;
       align-self: center;
       padding: 10px 16px;

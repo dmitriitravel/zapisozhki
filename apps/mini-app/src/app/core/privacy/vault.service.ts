@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { TelegramService } from '@memo/shared/telegram';
 import { CloudAuthService } from '../cloud/cloud-auth.service';
@@ -8,6 +8,7 @@ import { STORAGE_BUCKET, SyncPullResponse, SyncPushPayload } from '../cloud/inte
 import { StoredImage } from '../models/interfaces';
 import { AppDatabase } from '../db/app-database';
 import { VaultCipher, VaultHeader, freshSalt } from './cipher';
+import { DevicePin, PinAttemptError } from './device-pin';
 
 export class VaultActivationError extends Error {}
 
@@ -78,6 +79,9 @@ export class VaultService {
   private readonly auth = inject(CloudAuthService);
   private readonly telegram = inject(TelegramService);
   private readonly cloud = inject(SupabaseClientService);
+  private devicePin: DevicePin | null = null;
+  private readonly enabledState = signal(false);
+  readonly pinEnabled = this.enabledState.asReadonly();
   private owner = '';
   private header: VaultHeader | null = null;
 
@@ -91,6 +95,10 @@ export class VaultService {
   }
 
   async prepare(): Promise<boolean> {
+    this.enabledState.set(false);
+    this.devicePin = null;
+    this.header = null;
+    this.owner = '';
     if (!this.telegram.isAvailable() && !this.telegram.getInitData()) {
       this.owner = 'guest';
       this.header = await this.database.select(this.owner);
@@ -109,6 +117,10 @@ export class VaultService {
         throw new Error('Не удалось проверить ключ');
       this.header = data ? { salt: data.salt, check: data.key_check } : null;
     }
+    if (this.header) {
+      this.devicePin = new DevicePin(this.owner, this.header);
+      this.enabledState.set(await this.devicePin.enabled().catch(() => false));
+    }
     return !this.header;
   }
 
@@ -123,6 +135,32 @@ export class VaultService {
       this.header = header;
     }
     await this.database.unlock(this.owner, key, this.header);
+    this.devicePin ??= new DevicePin(this.owner, this.header);
+  }
+
+  async unlockWithPin(pin: string): Promise<void> {
+    if (!this.devicePin || !this.header || !this.pinEnabled()) throw new PinAttemptError(0);
+    try {
+      const key = await this.devicePin.unlock(pin);
+      await this.database.unlock(this.owner, key, this.header);
+    } catch (error) {
+      if (error instanceof PinAttemptError && error.remaining === 0) this.enabledState.set(false);
+      throw error;
+    }
+  }
+
+  async setPin(password: string, pin: string): Promise<void> {
+    this.assertOwner(this.owner);
+    if (!this.devicePin) throw new Error('Сначала откройте хранилище');
+    await this.devicePin.save(password, pin);
+    this.enabledState.set(true);
+  }
+
+  async disablePin(password: string): Promise<void> {
+    this.assertOwner(this.owner);
+    if (!this.devicePin) throw new Error('Сначала откройте хранилище');
+    await this.devicePin.remove(password);
+    this.enabledState.set(false);
   }
 
   assertOwner(userId: string): void {
