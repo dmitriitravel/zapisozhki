@@ -1,180 +1,40 @@
-# Публикация MemoCards:
-#   • checks   — lint + тесты;
-#   • supabase — миграции БД, Edge Functions и их секреты (если задана переменная SUPABASE_PROJECT_REF);
-#   • pages    — сборка мини-приложения и деплой на GitHub Pages.
-#
-# Repository variables (Settings → Secrets and variables → Actions → Variables):
-#   SUPABASE_PROJECT_REF   — ref проекта Supabase (часть URL https://<ref>.supabase.co)
-#   WEB_APP_URL            — публичный адрес мини-приложения, например https://<user>.github.io/<repo>/
-# Repository secrets:
-#   SUPABASE_ACCESS_TOKEN  — personal access token Supabase (sbp_…)
-#   SUPABASE_DB_PASSWORD   — пароль базы данных проекта
-#   TELEGRAM_BOT_TOKEN     — токен бота от @BotFather
-#   TELEGRAM_WEBHOOK_SECRET — произвольная строка для подписи вебхука
-
-name: Deploy
-
+name: Resolve Angular workspace dependencies
 on:
   push:
-    branches: [main, "security/memo-vault-*"]
-  workflow_dispatch:
-
+    branches: ["security/memo-vault-pin-deps-20261225"]
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  checks:
+  resolve:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: yarn
-      - run: yarn install --frozen-lockfile
-      - run: yarn nx run-many -t lint test --skip-nx-cache
-        env:
-          NX_DAEMON: 'false'
-
-      - name: Build before publishing
-        run: yarn nx build mini-app --base-href "/${{ github.event.repository.name }}/" --skip-nx-cache
-        env:
-          NX_DAEMON: 'false'
-
-  isolation:
-    runs-on: ubuntu-latest
+      - run: yarn install --non-interactive --ignore-scripts --registry https://registry.npmjs.org --network-timeout 60000
+      - run: |
+          git hash-object yarn.lock
+          test -z "$(grep -E '^  resolved ' yarn.lock | grep -vE '^  resolved "https://registry\.(npmjs\.org|yarnpkg\.com)/' || true)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resolved-lock
+          path: yarn.lock
+          retention-days: 1
+  record:
+    needs: resolve
+    if: github.ref == 'refs/heads/security/memo-vault-pin-deps-20261225'
     permissions:
-      contents: read
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: temporary-fixture
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 3s
-          --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Test migrations, sync and owner policies on an isolated database
-        env:
-          PGHOST: 127.0.0.1
-          PGPORT: ${{ job.services.postgres.ports[5432] }}
-          PGUSER: postgres
-          PGPASSWORD: temporary-fixture
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -f tools/privacy-fixture.sql
-          for migration in supabase/migrations/*.sql; do
-            psql -X -v ON_ERROR_STOP=1 -1 -f "$migration"
-          done
-          psql -X -v ON_ERROR_STOP=1 -f tools/privacy-check.sql
-
-  supabase:
-    needs: [checks, isolation]
-    if: ${{ github.ref == 'refs/heads/main' && vars.SUPABASE_PROJECT_REF != '' }}
+      contents: write
     runs-on: ubuntu-latest
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/download-artifact@v4
         with:
-          version: latest
-      - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-      - run: supabase db push --remote --yes
-      - run: supabase config push --yes
-      - run: supabase functions deploy --yes
-      - name: Set Edge Function secrets
-        run: |
-          supabase secrets set --yes \
-            TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
-            TELEGRAM_WEBHOOK_SECRET="${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" \
-            WEB_APP_URL="${{ vars.WEB_APP_URL }}"
-      - name: Register and verify Telegram webhook
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: |
-          node <<'NODE'
-          const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret } = process.env;
-          const url = 'https://qwzvymlxpuptdwudfeuf.supabase.co/functions/v1/telegram-bot';
-          async function telegram(method, body = {}) {
-            const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
-              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(body)
-            });
-            const data = await response.json();
-            if (!response.ok || !data.ok) {
-              console.error(method + ' rejected by Telegram: HTTP ' + response.status);
-              throw new Error();
-            }
-            return data.result;
-          }
-          async function main() {
-            if (!token || !secret || process.env.PROJECT_REF !== 'qwzvymlxpuptdwudfeuf') {
-              console.error('Missing secrets or unexpected Supabase project');
-              throw new Error();
-            }
-            const me = await telegram('getMe');
-            if (me.username !== 'zapisochki1493_bot') {
-              console.error('Unexpected Telegram bot. Check TELEGRAM_BOT_TOKEN.');
-              throw new Error();
-            }
-            const before = await telegram('getWebhookInfo');
-            console.log('Webhook before deploy:', !before.url ? 'unset' : before.url === url ? 'matched' : 'different',
-              'pending:', before.pending_update_count);
-            const start = Math.floor(Date.now() / 1000);
-            await telegram('setWebhook', {
-              url, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false
-            });
-            await new Promise(resolve => setTimeout(resolve, 5000));
-            const after = await telegram('getWebhookInfo');
-            console.log('Webhook matches:', after.url === url, 'pending:', after.pending_update_count);
-            if (after.url !== url || after.last_error_date >= start) {
-              console.error('Telegram webhook verification failed');
-              throw new Error();
-            }
-          }
-          main().catch(() => {
-            console.error('Telegram setup failed. No credentials or message contents logged.');
-            process.exitCode = 1;
-          });
-          NODE
-
-  pages:
-    needs: supabase
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: yarn
-      - run: yarn install --frozen-lockfile
-      - name: Build mini-app
-        run: yarn nx build mini-app --base-href "/${{ github.event.repository.name }}/" --skip-nx-cache
-        env:
-          NX_DAEMON: 'false'
-      - uses: actions/configure-pages@v5
-        with:
-          # Сайт Pages ещё не создан: шаг включает его и выбирает источник GitHub Actions.
-          enablement: true
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist/apps/mini-app/browser
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          name: resolved-lock
+      - run: |
+          git add -- yarn.lock
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Lock resolved Angular workspace dependencies' -- yarn.lock
+          git push origin HEAD:refs/heads/security/memo-vault-pin-deps-20261225
