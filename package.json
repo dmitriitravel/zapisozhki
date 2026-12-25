@@ -66,7 +66,8 @@
     "@typescript-eslint/types": "^8.55.0",
     "@typescript-eslint/utils": "^8.55.0",
     "angular-eslint": "21.4.0",
-    "@swc/types": "^0.1.25"
+    "@swc/types": "^0.1.25",
+    "playwright-core": "1.59.1"
   },
   "engines": {
     "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
