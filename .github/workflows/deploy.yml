@@ -42,6 +42,10 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+      - name: Build bot
+        run: yarn nx build bot --skip-nx-cache
+        env:
+          NX_DAEMON: 'false'
       - name: Build before publishing
         run: yarn nx build mini-app --base-href "/${{ github.event.repository.name }}/" --skip-nx-cache
         env:
