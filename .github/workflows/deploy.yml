@@ -18,6 +18,8 @@ jobs:
       - run: |
           git hash-object yarn.lock
           test -z "$(grep -E '^  resolved ' yarn.lock | grep -vE '^  resolved "https://registry\.(npmjs\.org|yarnpkg\.com)/' || true)"
+      - name: Check ESLint plugins
+        run: node -e "console.log(require('@nx/eslint-plugin').configs ? Object.keys(require('@nx/eslint-plugin').configs) : [])" || true
       - uses: actions/upload-artifact@v4
         with:
           name: resolved-lock
