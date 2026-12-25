@@ -1,7 +1,7 @@
 -- storage.objects.owner_id shadows the unqualified PL/pgSQL variable when
 -- a vault checks its uploaded images. Keep the caller's rights and RLS.
 create or replace function public.sync_push(payload jsonb)
-returns jsonb language plpgsql security invoker set search_path='' as $
+returns jsonb language plpgsql security invoker set search_path='' as $$
 <<vault_context>>
 declare
   v_memo_user_id uuid := auth.uid();
@@ -40,7 +40,7 @@ grant execute on function public.sync_push(jsonb) to authenticated;
 
 -- Switch one user atomically. Never truncate, revive tombstones or overwrite a concurrent change.
 create or replace function public.enable_memo_vault(payload jsonb)
-returns void language plpgsql security invoker set search_path='' as $
+returns void language plpgsql security invoker set search_path='' as $$
 <<vault_context>>
 declare
   v_memo_user_id uuid := auth.uid();

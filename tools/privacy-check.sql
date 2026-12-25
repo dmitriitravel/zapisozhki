@@ -19,7 +19,7 @@ begin
 end; $$;
 -- The production Storage table also has owner_id. Test activation and later
 -- uploads against that schema, including a failed activation before the file exists.
-do $
+do $$
 begin
   begin
     perform public.enable_memo_vault('{"salt":"aaaaaaaaaaaaaaaaaaaaaa","check":"memo1.test","decks":[{"id":"d","title":"memo1.deck","updatedAt":1}],"cards":[{"id":"c","deckId":"d","imageId":"i","updatedAt":1,"question":"memo1.card"}]}');
@@ -30,7 +30,7 @@ begin
   assert not exists (select from public.memo_vaults);
   assert (select title from public.decks)='sample';
   assert (select question from public.cards)='sample';
-end; $;
+end; $$;
 insert into storage.objects(bucket_id,name,owner_id) values
 ('memo-encrypted',auth.uid()::text||'/aaaaaaaaaaaaaaaaaaaaaa/i',auth.uid()::text),
 ('memo-encrypted',auth.uid()::text||'/aaaaaaaaaaaaaaaaaaaaaa/i2',auth.uid()::text);
