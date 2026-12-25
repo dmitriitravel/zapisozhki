@@ -55,7 +55,7 @@ jobs:
         with:
           version: latest
       - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-      - run: supabase db push
+      - run: supabase db push --remote --yes
       - run: supabase config push
       - run: supabase functions deploy
       - name: Set Edge Function secrets
