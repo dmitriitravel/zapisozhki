@@ -14,7 +14,13 @@ import { AppDatabase, DB_NAME, MemoDbSchema } from '../db/app-database';
 import { MemoRepository } from '../db/memo-repository.service';
 import { BackupService } from '../backup/backup.service';
 import { VaultCipher, freshSalt } from './cipher';
-import { VaultService, protectBatch, readBatch, sealedPath } from './vault.service';
+import {
+  VaultActivationError,
+  VaultService,
+  protectBatch,
+  readBatch,
+  sealedPath,
+} from './vault.service';
 import { SyncPullResponse } from '../cloud/interfaces';
 
 const sample: SyncPullResponse = {
@@ -241,7 +247,11 @@ describe('Account and content protection', () => {
       eq: jest.fn().mockReturnThis(),
       maybeSingle: async () => ({ data: null }),
     };
-    const rpc = jest.fn(async (name: string) => ({ data: name === 'sync_pull' ? sample : null }));
+    let denied = true;
+    const rpc = jest.fn(async (name: string) => ({
+      data: name === 'sync_pull' ? sample : null,
+      error: name === 'enable_memo_vault' && denied ? { code: '42702' } : null,
+    }));
     const client = {
       rpc,
       from: () => query,
@@ -263,6 +273,12 @@ describe('Account and content protection', () => {
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(remove).not.toHaveBeenCalled();
     available = true;
+    await expect(vault.unlock('example passphrase for testing')).rejects.toThrow(
+      VaultActivationError
+    );
+    expect(remove).not.toHaveBeenCalled();
+    expect(TestBed.inject(AppDatabase).cipher).toBeNull();
+    denied = false;
     await vault.unlock('example passphrase for testing');
     expect(rpc).toHaveBeenCalledWith('enable_memo_vault', expect.anything());
     expect(JSON.stringify(rpc.mock.calls)).not.toContain('Private');

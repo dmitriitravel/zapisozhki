@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { TelegramService } from '@memo/shared/telegram';
 import { filter } from 'rxjs';
-import { VaultService } from './core/privacy/vault.service';
+import { VaultActivationError, VaultService } from './core/privacy/vault.service';
 import { SyncService } from './core/cloud/sync.service';
 import { MemoStore } from './core/store/memo-store.service';
 import { TabBarComponent } from './ui/tab-bar/tab-bar.component';
@@ -28,12 +28,19 @@ const ROOT_TABS: readonly string[] = ['/drilling', '/decks', '/library', '/more'
     <main class="vault-screen">
       <section class="vault-panel">
         <div class="vault-label">MemoCards</div>
-        @if (stage()==='error') {
-        <h1>Доступ приостановлен</h1>
+        @if (stage()==='error') { @if (activationFailed()) {
+        <h1>Шифрование не подтверждено</h1>
+        <p>
+          Не удалось подтвердить сохранение карточек в облаке. Нажмите «Повторить» и введите тот же
+          пароль. Не очищайте данные приложения.
+        </p>
+        } @else {
+        <h1>Не удалось открыть карточки</h1>
         <p>
           Закройте другие окна MemoCards. Проверьте интернет и откройте приложение заново из
           Telegram. Не очищайте данные на устройстве.
         </p>
+        }
         <button class="memo-btn memo-btn--navy" (click)="retry()">Повторить</button>
         } @else {
         <h1>{{ creating() ? 'Защитите карточки' : 'Открыть карточки' }}</h1>
@@ -101,6 +108,7 @@ export class AppComponent {
   readonly vault = inject(VaultService);
   readonly stage = signal<'loading' | 'password' | 'error' | 'open'>('loading');
   readonly creating = signal(false);
+  readonly activationFailed = signal(false);
   readonly busy = signal(false);
   readonly failure = signal('');
   readonly store = inject(MemoStore);
@@ -162,7 +170,8 @@ export class AppComponent {
         return;
       }
       this.stage.set('open');
-    } catch {
+    } catch (error) {
+      this.activationFailed.set(error instanceof VaultActivationError);
       if (this.creating() || this.store.isLoaded()) this.stage.set('error');
       else this.failure.set('Не удалось открыть данные. Проверьте пароль и соединение.');
     } finally {

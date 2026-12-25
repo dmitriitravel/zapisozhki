@@ -17,13 +17,30 @@ begin
   assert not exists (select from public.memo_vaults);
   assert (select question from public.cards)='sample';
 end; $$;
-insert into storage.objects(bucket_id,name) values('memo-encrypted',auth.uid()::text||'/aaaaaaaaaaaaaaaaaaaaaa/i');
+-- The production Storage table also has owner_id. Test activation and later
+-- uploads against that schema, including a failed activation before the file exists.
+do $
+begin
+  begin
+    perform public.enable_memo_vault('{"salt":"aaaaaaaaaaaaaaaaaaaaaa","check":"memo1.test","decks":[{"id":"d","title":"memo1.deck","updatedAt":1}],"cards":[{"id":"c","deckId":"d","imageId":"i","updatedAt":1,"question":"memo1.card"}]}');
+    raise exception 'Activation without a verified image succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'Cards or images changed during encryption' then raise; end if;
+  end;
+  assert not exists (select from public.memo_vaults);
+  assert (select title from public.decks)='sample';
+  assert (select question from public.cards)='sample';
+end; $;
+insert into storage.objects(bucket_id,name,owner_id) values
+('memo-encrypted',auth.uid()::text||'/aaaaaaaaaaaaaaaaaaaaaa/i',auth.uid()::text),
+('memo-encrypted',auth.uid()::text||'/aaaaaaaaaaaaaaaaaaaaaa/i2',auth.uid()::text);
 select public.enable_memo_vault('{"salt":"aaaaaaaaaaaaaaaaaaaaaa","check":"memo1.test","decks":[{"id":"d","title":"memo1.deck","updatedAt":1}],"cards":[{"id":"c","deckId":"d","imageId":"i","updatedAt":1,"question":"memo1.card"}]}');
-select public.sync_push('{"vaultSalt":"aaaaaaaaaaaaaaaaaaaaaa","cards":[{"id":"c2","deckId":"d","question":"memo1.more","createdAt":2,"updatedAt":2}]}');
+select public.sync_push('{"vaultSalt":"aaaaaaaaaaaaaaaaaaaaaa","cards":[{"id":"c2","deckId":"d","question":"memo1.more","imageId":"i2","createdAt":2,"updatedAt":2}]}');
 do $$
 begin
   delete from storage.objects where bucket_id='memo-encrypted';
-  assert (select count(*) from storage.objects)=1;
+  assert (select count(*) from storage.objects)=2;
+  assert (select image_id from public.cards where id='c2')='i2';
   begin
     perform public.sync_push('{"vaultSalt":"aaaaaaaaaaaaaaaaaaaaaa","cards":[{"id":"c3","deckId":"d","question":"memo1.more","imageId":"missing","createdAt":3,"updatedAt":3}]}');
     raise exception 'Missing image accepted';

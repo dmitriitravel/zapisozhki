@@ -9,6 +9,8 @@ import { StoredImage } from '../models/interfaces';
 import { AppDatabase } from '../db/app-database';
 import { VaultCipher, VaultHeader, freshSalt } from './cipher';
 
+export class VaultActivationError extends Error {}
+
 export const SEALED_BUCKET = 'memo-encrypted';
 
 export function sealedPath(owner: string, salt: string, id: string): string {
@@ -156,7 +158,7 @@ export class VaultService {
         cards: payload.cards,
       },
     });
-    if (failed) throw new Error('Не удалось включить шифрование');
+    if (failed) throw new VaultActivationError('Не удалось подтвердить шифрование');
   }
 
   private imageIds(batch: SyncPullResponse): string[] {
