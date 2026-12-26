@@ -54,8 +54,10 @@ export class CardEditorComponent {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
-  private readonly questionInput = viewChild<ElementRef<HTMLTextAreaElement>>('questionInput');
+  private readonly fileInput =
+    viewChild<ElementRef<HTMLInputElement>>('fileInput');
+  private readonly questionInput =
+    viewChild<ElementRef<HTMLTextAreaElement>>('questionInput');
 
   private readonly formState = signal<CardEditorForm>(EMPTY_FORM);
   private readonly busyState = signal(false);
@@ -64,6 +66,9 @@ export class CardEditorComponent {
   readonly form = this.formState.asReadonly();
   readonly isBusy = this.busyState.asReadonly();
   readonly isImageLoading = this.imageLoadingState.asReadonly();
+  readonly manual =
+    this.router.getCurrentNavigation()?.extras.state?.['queue'] === true ||
+    this.store.preferredMode === 'manual';
   readonly isEdit = computed(() => Boolean(this.cardId()));
   readonly deck = computed(() => this.store.getDeckById(this.deckId()));
   readonly canSpeak = this.speech.isAvailable();
@@ -80,6 +85,7 @@ export class CardEditorComponent {
     const form = this.formState();
     return (
       (form.question.trim().length > 0 || this.hasImage()) &&
+      (!this.manual || this.isEdit() || !!form.answer.trim()) &&
       !this.busyState() &&
       !this.imageLoadingState()
     );
@@ -226,7 +232,9 @@ export class CardEditorComponent {
       this.formState.update((form) => ({ ...form, pendingImage: processed }));
       this.telegram.hapticImpact('light');
     } catch (error) {
-      this.toast.error(error instanceof Error ? error.message : 'Ошибка изображения');
+      this.toast.error(
+        error instanceof Error ? error.message : 'Ошибка изображения'
+      );
     } finally {
       this.imageLoadingState.set(false);
     }
@@ -279,7 +287,9 @@ async function firstImageFromClipboardItems(
   items: readonly ClipboardItem[]
 ): Promise<File | null> {
   const candidates = items.flatMap((item) =>
-    item.types.filter((type) => type.startsWith('image/')).map((type) => ({ item, type }))
+    item.types
+      .filter((type) => type.startsWith('image/'))
+      .map((type) => ({ item, type }))
   );
   const first = candidates[0];
   if (!first) {

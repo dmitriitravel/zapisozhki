@@ -5,9 +5,9 @@ import { IconComponent } from '../icon/icon.component';
 import { TabItem } from '../interfaces';
 
 const TABS: readonly TabItem[] = [
-  { path: '/drilling', label: 'Тренировка', icon: 'book-open' },
+  { path: '/drilling', label: 'Тренировка', icon: 'zap' },
   { path: '/decks', label: 'Колоды', icon: 'layers' },
-  { path: '/library', label: 'Библиотека', icon: 'landmark' },
+  { path: '/library', label: 'Библиотека', icon: 'book-open' },
   { path: '/more', label: 'Ещё', icon: 'grid' },
 ];
 
@@ -19,15 +19,15 @@ const TABS: readonly TabItem[] = [
   template: `
     <nav class="tab-bar">
       @for (tab of tabs; track tab.path) {
-        <a
-          class="tab"
-          [routerLink]="tab.path"
-          routerLinkActive="tab--active"
-          (click)="onTap()"
-        >
-          <memo-icon [name]="tab.icon" [size]="24" />
-          <span class="tab__label">{{ tab.label }}</span>
-        </a>
+      <a
+        class="tab"
+        [routerLink]="tab.path"
+        routerLinkActive="tab--active"
+        (click)="onTap()"
+      >
+        <memo-icon [name]="tab.icon" [size]="24" />
+        <span class="tab__label">{{ tab.label }}</span>
+      </a>
       }
     </nav>
   `,

@@ -85,3 +85,31 @@
   gap: 10px;
   margin-top: 8px;
 }
+.preview-card summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.preview-card section {
+  background: #30394f;
+  color: white;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 20px;
+  margin: 8px 0;
+  border-radius: 18px;
+}
+.preview-card section:last-child {
+  color: var(--memo-text);
+  background: var(--memo-section-bg);
+  font-weight: 600;
+}
+.preview-card img,
+.preview-card memo-card-image {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  height: 110px;
+  margin: 0 auto 12px;
+}

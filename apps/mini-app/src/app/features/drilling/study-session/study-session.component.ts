@@ -65,12 +65,16 @@ export class StudySessionComponent {
   readonly flyAway = this.flyState.asReadonly();
 
   readonly hasAnyCards = computed(() => this.store.cards().length > 0);
-  readonly hasScopedCards = computed(() => this.session.scopedCards().length > 0);
-  readonly imageOnlyFront = computed(() => this.store.settings().imageOnlyFront);
+  readonly hasScopedCards = computed(
+    () => this.session.scopedCards().length > 0
+  );
+  readonly imageOnlyFront = computed(
+    () => this.store.settings().imageOnlyFront
+  );
   readonly swipeEnabled = computed(() => this.store.settings().swipeToRate);
   readonly isSpeaking = computed(() => {
     const card = this.session.current();
-    return card !== null && this.speech.speakingText() === card.question.trim();
+    return card !== null && this.speech.speakingText() === card.answer.trim();
   });
 
   readonly swipeDirection = computed<SwipeDirection>(() => {
@@ -100,7 +104,9 @@ export class StudySessionComponent {
       -SWIPE_MAX_ROTATION_DEG,
       Math.min(SWIPE_MAX_ROTATION_DEG, deltaX / 12)
     );
-    return `translate(${deltaX}px, ${deltaY * SWIPE_VERTICAL_FACTOR}px) rotate(${rotation}deg)`;
+    return `translate(${deltaX}px, ${
+      deltaY * SWIPE_VERTICAL_FACTOR
+    }px) rotate(${rotation}deg)`;
   });
 
   constructor() {
@@ -120,7 +126,11 @@ export class StudySessionComponent {
     this.telegram.hapticImpact('light');
     this.session.flip();
     if (this.store.settings().autoSpeak) {
-      this.speech.speak(card.question);
+      if (card.answer)
+        this.speech.speak(
+          card.answer,
+          this.store.getDeckById(card.deckId)?.voice
+        );
     }
   }
 
@@ -131,10 +141,13 @@ export class StudySessionComponent {
     this.ratingState.set(true);
     try {
       this.speech.stop();
+      this.speech.stop();
       await this.session.rate(grade);
       this.swipeState.set(IDLE_SWIPE);
       this.flyState.set(null);
-      this.telegram.hapticNotification(grade === 'again' ? 'warning' : 'success');
+      this.telegram.hapticNotification(
+        grade === 'again' ? 'warning' : 'success'
+      );
     } finally {
       this.ratingState.set(false);
     }

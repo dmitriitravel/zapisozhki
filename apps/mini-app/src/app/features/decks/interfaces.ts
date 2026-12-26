@@ -16,6 +16,8 @@ export type DeckMenuAction =
 export type CardMenuAction = 'speak' | 'edit' | 'reset' | 'delete';
 
 export interface DeckEditorForm {
+  readonly cover?: string;
+  readonly voice?: string;
   readonly title: string;
   readonly description: string;
   readonly emoji: string;

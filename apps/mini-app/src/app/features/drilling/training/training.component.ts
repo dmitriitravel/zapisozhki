@@ -25,6 +25,7 @@ import { ActionSheetOption } from '../../../ui/interfaces';
 import { PageHeaderComponent } from '../../../ui/page-header/page-header.component';
 import { DrillingListSheetComponent } from '../drilling-list-sheet/drilling-list-sheet.component';
 import { AddMenuAction, CardQueueMenuAction } from '../interfaces';
+import { ManualComponent } from '../manual/manual.component';
 import { MemoViewComponent } from '../memo-view/memo-view.component';
 import { StudySessionComponent } from '../study-session/study-session.component';
 
@@ -44,6 +45,7 @@ const TICK_MS = 1000;
     AvatarComponent,
     ActionSheetComponent,
     StudySessionComponent,
+    ManualComponent,
     MemoViewComponent,
     DrillingListSheetComponent,
   ],
@@ -56,6 +58,11 @@ export class TrainingComponent {
   readonly deckId = input<string>();
   readonly mode = input<string>();
 
+  readonly tabs = [
+    { mode: 'manual', title: 'Очередь' },
+    { mode: 'dremo', title: 'По расписанию' },
+    { mode: 'memo', title: 'Просмотр' },
+  ] as const;
   readonly session = inject(StudySession);
 
   private readonly store = inject(MemoStore);
@@ -95,7 +102,7 @@ export class TrainingComponent {
   readonly scopeOptions = computed<readonly ActionSheetOption[]>(() => [
     {
       id: ALL_DECKS,
-      label: 'Drilling list — все активные колоды',
+      label: 'Все активные колоды',
       icon: 'layers',
       selected: this.session.deckId() === null,
     },
@@ -106,34 +113,46 @@ export class TrainingComponent {
     })),
   ]);
 
-  readonly addMenuOptions = computed<readonly ActionSheetOption<AddMenuAction>[]>(() => [
+  readonly addMenuOptions = computed<
+    readonly ActionSheetOption<AddMenuAction>[]
+  >(() => [
     ...(this.hasDecks()
-      ? [{ id: 'new-card' as const, label: 'Новая карточка', icon: 'plus' as const }]
+      ? [
+          {
+            id: 'new-card' as const,
+            label: 'Новая карточка',
+            icon: 'plus' as const,
+          },
+        ]
       : []),
     { id: 'new-deck', label: 'Новая колода', icon: 'folder' },
     { id: 'library', label: 'Из библиотеки…', icon: 'landmark' },
   ]);
 
-  readonly cardMenuOptions: readonly ActionSheetOption<CardQueueMenuAction>[] = [
-    { id: 'speak-question', label: 'Озвучить вопрос', icon: 'volume' },
-    { id: 'speak-answer', label: 'Озвучить ответ', icon: 'volume' },
-    { id: 'edit', label: 'Редактировать', icon: 'pencil' },
-    { id: 'open-deck', label: 'Открыть колоду', icon: 'folder' },
-    { id: 'reset', label: 'Сбросить прогресс', icon: 'rotate-ccw' },
-    { id: 'delete', label: 'Удалить карточку', icon: 'trash', destructive: true },
-  ];
+  readonly cardMenuOptions: readonly ActionSheetOption<CardQueueMenuAction>[] =
+    [
+      { id: 'speak-question', label: 'Озвучить вопрос', icon: 'volume' },
+      { id: 'speak-answer', label: 'Озвучить ответ', icon: 'volume' },
+      { id: 'edit', label: 'Редактировать', icon: 'pencil' },
+      { id: 'open-deck', label: 'Открыть колоду', icon: 'folder' },
+      { id: 'reset', label: 'Сбросить прогресс', icon: 'rotate-ccw' },
+      {
+        id: 'delete',
+        label: 'Удалить карточку',
+        icon: 'trash',
+        destructive: true,
+      },
+    ];
 
   constructor() {
     effect(() => {
       const deckId = this.deckId() ?? null;
-      untracked(() => this.session.setScope(deckId));
-    });
-    effect(() => {
       const mode = this.mode();
       untracked(() => {
-        if (mode === 'memo' || mode === 'dremo') {
+        this.speech.stop();
+        if (mode === 'manual' || mode === 'memo' || mode === 'dremo')
           this.session.setMode(mode);
-        }
+        this.session.setScope(deckId);
       });
     });
 
@@ -150,8 +169,12 @@ export class TrainingComponent {
     }
     this.telegram.hapticSelection();
     this.session.setMode(mode);
+    this.speech.stop();
+    void this.store
+      .saveMode(mode)
+      .catch(() => this.toast.error('Не удалось запомнить режим'));
     void this.router.navigate([], {
-      queryParams: { mode: mode === 'dremo' ? null : mode },
+      queryParams: { mode },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
@@ -207,12 +230,18 @@ export class TrainingComponent {
 
   /** «Новая карточка»: в выбранную колоду, иначе в самую свежую. */
   addCard(): void {
-    const deckId = this.session.deckId() ?? this.store.decks()[0]?.id ?? null;
+    const deckId =
+      this.session.deckId() ??
+      this.store.decks().find((d) => d.isActive)?.id ??
+      this.store.decks()[0]?.id ??
+      null;
     if (!deckId) {
       void this.router.navigate(['/decks/new']);
       return;
     }
-    void this.router.navigate(['/decks', deckId, 'cards', 'new']);
+    void this.router.navigate(['/decks', deckId, 'cards', 'new'], {
+      state: { queue: this.session.mode() === 'manual' },
+    });
   }
 
   goToMore(): void {
@@ -242,7 +271,12 @@ export class TrainingComponent {
   }
 
   speak(card: Card): void {
-    this.speech.toggle(card.question);
+    this.speech.toggle(
+      this.session.mode() === 'dremo' && this.session.isFlipped()
+        ? card.answer
+        : card.question,
+      this.store.getDeckById(card.deckId)?.voice
+    );
   }
 
   async onCardAction(action: string): Promise<void> {
@@ -269,7 +303,9 @@ export class TrainingComponent {
         this.toast.show('Прогресс карточки сброшен');
         return;
       case 'delete': {
-        const confirmed = await this.telegram.showConfirm('Удалить карточку?');
+        const confirmed = await this.telegram.showConfirm(
+          'Удалить карточку из колоды и общей ленты?'
+        );
         if (!confirmed) {
           return;
         }

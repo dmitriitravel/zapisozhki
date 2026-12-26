@@ -1,11 +1,20 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   ReviewGrade,
   SchedulingState,
   createInitialSchedulingState,
   startOfLocalDay,
 } from '@memo/shared/spaced-repetition';
-import { DEFAULT_SETTINGS, MemoRepository } from '../db/memo-repository.service';
+import {
+  DEFAULT_SETTINGS,
+  MemoRepository,
+} from '../db/memo-repository.service';
 import {
   AppSettings,
   Card,
@@ -75,6 +84,11 @@ export class MemoStore {
 
   readonly reviewsToday = computed(() => this.todayLogState().length);
 
+  preferredMode: 'manual' | 'memo' | 'dremo' = 'dremo';
+  saveMode(mode: 'manual' | 'memo' | 'dremo') {
+    this.preferredMode = mode;
+    return this.repository.setMeta('study-mode', mode);
+  }
   async load(): Promise<void> {
     const [decks, cards, settings, todayLog] = await Promise.all([
       this.repository.getAllDecks(),
@@ -82,6 +96,11 @@ export class MemoStore {
       this.repository.getSettings(),
       this.repository.getReviewLogSince(startOfLocalDay(Date.now())),
     ]);
+    await this.repository.orders.load();
+    if (!this.loadedState()) {
+      const pref = await this.repository.getMeta('study-mode');
+      if (pref === 'manual' || pref === 'memo') this.preferredMode = pref;
+    }
     this.decksState.set(decks);
     this.cardsState.set(cards);
     this.settingsState.set(settings);
@@ -100,17 +119,23 @@ export class MemoStore {
 
   getDeckStats(deckId: string): DeckStats {
     return (
-      this.deckStats().get(deckId) ?? computeDeckStats(deckId, [], this.nowState())
+      this.deckStats().get(deckId) ??
+      computeDeckStats(deckId, [], this.nowState())
     );
   }
 
-  async createDeck(draft: DeckDraft, libraryId: string | null = null): Promise<Deck> {
+  async createDeck(
+    draft: DeckDraft,
+    libraryId: string | null = null
+  ): Promise<Deck> {
     const now = Date.now();
     const deck: Deck = {
       id: createId(),
       title: draft.title.trim(),
       description: draft.description.trim(),
       emoji: draft.emoji,
+      voice: draft.voice,
+      cover: draft.cover,
       isActive: draft.isActive,
       libraryId,
       createdAt: now,
@@ -131,6 +156,8 @@ export class MemoStore {
       title: draft.title.trim(),
       description: draft.description.trim(),
       emoji: draft.emoji,
+      voice: draft.voice,
+      cover: draft.cover,
       isActive: draft.isActive,
       updatedAt: Date.now(),
     };
@@ -150,9 +177,15 @@ export class MemoStore {
 
   async deleteDeck(deckId: string): Promise<void> {
     await this.repository.deleteDeckCascade(deckId);
-    this.decksState.update((decks) => decks.filter((deck) => deck.id !== deckId));
-    this.cardsState.update((cards) => cards.filter((card) => card.deckId !== deckId));
-    this.todayLogState.update((log) => log.filter((entry) => entry.deckId !== deckId));
+    this.decksState.update((decks) =>
+      decks.filter((deck) => deck.id !== deckId)
+    );
+    this.cardsState.update((cards) =>
+      cards.filter((card) => card.deckId !== deckId)
+    );
+    this.todayLogState.update((log) =>
+      log.filter((entry) => entry.deckId !== deckId)
+    );
   }
 
   async createCard(deckId: string, draft: CardDraft): Promise<Card> {
@@ -168,14 +201,17 @@ export class MemoStore {
       createdAt: now,
       updatedAt: now,
     };
-    await this.repository.putCard(card);
+    await this.repository.putCards([card], true);
     this.cardsState.update((cards) => [...cards, card]);
     await this.touchDeck(deckId);
     return card;
   }
 
   /** Массовое добавление карточек (импорт из библиотеки). */
-  async createCards(deckId: string, drafts: readonly CardDraft[]): Promise<readonly Card[]> {
+  async createCards(
+    deckId: string,
+    drafts: readonly CardDraft[]
+  ): Promise<readonly Card[]> {
     const now = Date.now();
     const cards: readonly Card[] = drafts.map((draft, index) => ({
       id: createId(),
@@ -189,7 +225,7 @@ export class MemoStore {
       createdAt: now + index,
       updatedAt: now + index,
     }));
-    await this.repository.putCards(cards);
+    await this.repository.putCards(cards, true);
     this.cardsState.update((existing) => [...existing, ...cards]);
     await this.touchDeck(deckId);
     return cards;
@@ -221,8 +257,12 @@ export class MemoStore {
       return;
     }
     await this.repository.deleteCard(cardId, existing.imageId);
-    this.cardsState.update((cards) => cards.filter((card) => card.id !== cardId));
-    this.todayLogState.update((log) => log.filter((entry) => entry.cardId !== cardId));
+    this.cardsState.update((cards) =>
+      cards.filter((card) => card.id !== cardId)
+    );
+    this.todayLogState.update((log) =>
+      log.filter((entry) => entry.cardId !== cardId)
+    );
   }
 
   async resetCardProgress(cardId: string): Promise<void> {
@@ -240,7 +280,9 @@ export class MemoStore {
       this.repository.deleteReviewLogForCard(cardId),
     ]);
     this.replaceCard(updated);
-    this.todayLogState.update((log) => log.filter((entry) => entry.cardId !== cardId));
+    this.todayLogState.update((log) =>
+      log.filter((entry) => entry.cardId !== cardId)
+    );
   }
 
   /** Сбрасывает прогресс всех карточек колоды: они снова становятся новыми. */
@@ -256,10 +298,16 @@ export class MemoStore {
       updatedAt: now,
     }));
     await this.repository.putCards(updated);
-    await Promise.all(cards.map((card) => this.repository.deleteReviewLogForCard(card.id)));
+    await Promise.all(
+      cards.map((card) => this.repository.deleteReviewLogForCard(card.id))
+    );
     const byId = new Map(updated.map((card) => [card.id, card]));
-    this.cardsState.update((all) => all.map((card) => byId.get(card.id) ?? card));
-    this.todayLogState.update((log) => log.filter((entry) => entry.deckId !== deckId));
+    this.cardsState.update((all) =>
+      all.map((card) => byId.get(card.id) ?? card)
+    );
+    this.todayLogState.update((log) =>
+      log.filter((entry) => entry.deckId !== deckId)
+    );
   }
 
   /** Сохраняет результат ответа: новое расписание карточки + запись в журнал. */
@@ -269,7 +317,11 @@ export class MemoStore {
     grade: ReviewGrade,
     reviewedAt: number
   ): Promise<Card> {
-    const updated: Card = { ...card, scheduling: nextScheduling, updatedAt: reviewedAt };
+    const updated: Card = {
+      ...card,
+      scheduling: nextScheduling,
+      updatedAt: reviewedAt,
+    };
     const entry: ReviewLogEntry = {
       id: createId(),
       cardId: card.id,
@@ -345,7 +397,8 @@ export function computeDeckStats(
       const { state, dueAt, intervalDays } = card.scheduling;
       const isLearning = state === 'learning' || state === 'relearning';
       const isDueNow = state !== 'new' && dueAt <= now;
-      const isLearned = state === 'review' && intervalDays >= LEARNED_INTERVAL_DAYS;
+      const isLearned =
+        state === 'review' && intervalDays >= LEARNED_INTERVAL_DAYS;
       return {
         ...stats,
         total: stats.total + 1,
@@ -355,6 +408,13 @@ export function computeDeckStats(
         learnedCount: stats.learnedCount + (isLearned ? 1 : 0),
       };
     },
-    { deckId, total: 0, newCount: 0, learningCount: 0, dueCount: 0, learnedCount: 0 }
+    {
+      deckId,
+      total: 0,
+      newCount: 0,
+      learningCount: 0,
+      dueCount: 0,
+      learnedCount: 0,
+    }
   );
 }

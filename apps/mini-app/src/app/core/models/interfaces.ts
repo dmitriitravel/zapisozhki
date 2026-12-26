@@ -6,6 +6,8 @@ import {
 
 /** Колода (проект) — набор карточек на одну тему. */
 export interface Deck {
+  readonly cover?: string;
+  readonly voice?: string;
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -52,6 +54,10 @@ export interface ReviewLogEntry {
 }
 
 export interface AppSettings {
+  readonly showFrontImage?: boolean;
+  readonly showBackQuestion?: boolean;
+  readonly showBackImage?: boolean;
+  readonly hearAnswer?: boolean;
   /** Сколько новых карточек вводить в день. */
   readonly newCardsPerDay: number;
   readonly hapticsEnabled: boolean;
@@ -79,13 +85,27 @@ export interface SettingsRecord {
 export type OutboxEntry =
   | { readonly kind: 'upsert-deck'; readonly deck: Deck }
   | { readonly kind: 'upsert-cards'; readonly cards: readonly Card[] }
-  | { readonly kind: 'delete-deck'; readonly deckId: string; readonly imageIds: readonly string[]; readonly deletedAt: number }
-  | { readonly kind: 'delete-card'; readonly cardId: string; readonly imageId: string | null; readonly deletedAt: number }
+  | {
+      readonly kind: 'delete-deck';
+      readonly deckId: string;
+      readonly imageIds: readonly string[];
+      readonly deletedAt: number;
+    }
+  | {
+      readonly kind: 'delete-card';
+      readonly cardId: string;
+      readonly imageId: string | null;
+      readonly deletedAt: number;
+    }
   | { readonly kind: 'upsert-image'; readonly imageId: string }
   | { readonly kind: 'delete-image'; readonly imageId: string }
   | { readonly kind: 'add-review'; readonly entry: ReviewLogEntry }
   | { readonly kind: 'clear-reviews'; readonly cardId: string }
-  | { readonly kind: 'settings'; readonly settings: AppSettings; readonly updatedAt: number }
+  | {
+      readonly kind: 'settings';
+      readonly settings: AppSettings;
+      readonly updatedAt: number;
+    }
   /** Отправить в облако полный снимок локальной базы (первая синхронизация устройства). */
   | { readonly kind: 'snapshot' }
   /** Полностью заменить данные в облаке локальными (восстановление из резервной копии). */
@@ -125,6 +145,8 @@ export interface DeckStats {
 }
 
 export interface DeckDraft {
+  readonly cover?: string;
+  readonly voice?: string;
   readonly title: string;
   readonly description: string;
   readonly emoji: string;
@@ -174,6 +196,7 @@ export interface LibraryIndexEntry {
 
 /** Формат файла резервной копии / экспорта. */
 export interface BackupPayload {
+  readonly orders?: import('../manual/order').Orders;
   readonly version: 1;
   readonly exportedAt: number;
   readonly decks: readonly Deck[];

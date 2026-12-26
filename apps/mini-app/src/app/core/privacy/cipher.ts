@@ -14,7 +14,13 @@ export interface PinBox {
 
 function pinContext(owner: string, header: VaultHeader, salt: string) {
   return new TextEncoder().encode(
-    JSON.stringify(['memo-device-pin-v1', owner, header.salt, header.check, salt])
+    JSON.stringify([
+      'memo-device-pin-v1',
+      owner,
+      header.salt,
+      header.check,
+      salt,
+    ])
   );
 }
 
@@ -25,10 +31,16 @@ function encode(data: Uint8Array): string {
   for (let i = 0; i < data.length; i += 16384) {
     binary += String.fromCharCode(...data.subarray(i, i + 16384));
   }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 function decode(value: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  return Uint8Array.from(
+    atob(value.replace(/-/g, '+').replace(/_/g, '/')),
+    (c) => c.charCodeAt(0)
+  );
 }
 export function freshSalt(): string {
   return encode(crypto.getRandomValues(new Uint8Array(16)));
@@ -50,11 +62,20 @@ export class VaultCipher {
   ): Promise<CryptoKey> {
     if (!/^[\w-]{22}$/.test(salt) || encode(decode(salt)) !== salt)
       throw new Error('Повреждена соль ключа');
-    const material = await crypto.subtle.importKey('raw', utf8.encode(password), 'PBKDF2', false, [
-      'deriveKey',
-    ]);
+    const material = await crypto.subtle.importKey(
+      'raw',
+      utf8.encode(password),
+      'PBKDF2',
+      false,
+      ['deriveKey']
+    );
     return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: decode(salt), iterations: 600000, hash: 'SHA-256' },
+      {
+        name: 'PBKDF2',
+        salt: decode(salt),
+        iterations: 600000,
+        hash: 'SHA-256',
+      },
       material,
       { name: 'AES-GCM', length: 256 },
       exportable,
@@ -72,12 +93,16 @@ export class VaultCipher {
   ): Promise<PinBox> {
     const temporary = await this.keyFor(password, header.salt, true);
     await new VaultCipher(temporary, header.salt).verify(owner, header);
-    const deviceKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ]);
+    const deviceKey = await crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
     const salt = freshSalt();
-    const pinKey = await this.keyFor(pin, salt, false, ['wrapKey', 'unwrapKey']);
+    const pinKey = await this.keyFor(pin, salt, false, [
+      'wrapKey',
+      'unwrapKey',
+    ]);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const localIv = crypto.getRandomValues(new Uint8Array(12));
     const additionalData = pinContext(owner, header, salt);
@@ -106,7 +131,10 @@ export class VaultCipher {
       box.deviceKey,
       box.sealed
     );
-    const pinKey = await this.keyFor(pin, box.salt, false, ['wrapKey', 'unwrapKey']);
+    const pinKey = await this.keyFor(pin, box.salt, false, [
+      'wrapKey',
+      'unwrapKey',
+    ]);
     const key = await crypto.subtle.unwrapKey(
       'raw',
       wrapped,
@@ -133,11 +161,19 @@ export class VaultCipher {
 
   async open<T>(context: string, value: string): Promise<T> {
     const parts = value.split('.');
-    if (parts.length !== 3 || !value.startsWith(CODEC) || parts[1].length !== 16) {
+    if (
+      parts.length !== 3 ||
+      !value.startsWith(CODEC) ||
+      parts[1].length !== 16
+    ) {
       throw new Error('Неизвестный формат защищённых данных');
     }
     const bytes = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: decode(parts[1]), additionalData: utf8.encode(CODEC + context) },
+      {
+        name: 'AES-GCM',
+        iv: decode(parts[1]),
+        additionalData: utf8.encode(CODEC + context),
+      },
       this.key,
       decode(parts[2])
     );
@@ -149,21 +185,49 @@ export class VaultCipher {
   }
 
   async verify(owner: string, header: VaultHeader): Promise<void> {
-    if (header.salt !== this.salt || (await this.open<string>('owner', header.check)) !== owner) {
+    if (
+      header.salt !== this.salt ||
+      (await this.open<string>('owner', header.check)) !== owner
+    ) {
       throw new Error('Неверный владелец');
     }
   }
 
   async sealDeck<T extends Deck>(d: T): Promise<T> {
-    const title = await this.seal('deck/' + d.id, [d.title, d.description, d.emoji, d.libraryId]);
-    return { ...d, title, description: '', emoji: '', libraryId: null };
+    const title = await this.seal('deck/' + d.id, [
+      d.title,
+      d.description,
+      d.emoji,
+      d.libraryId,
+      d.cover ?? '',
+      d.voice ?? '',
+    ]);
+    const protectedDeck = {
+      ...d,
+      title,
+      description: '',
+      emoji: '',
+      libraryId: null,
+    };
+    delete (protectedDeck as { cover?: string }).cover;
+    delete (protectedDeck as { voice?: string }).voice;
+    return protectedDeck;
   }
 
   async readDeck(d: Deck): Promise<Deck> {
-    const [title, description, emoji, libraryId] = await this.open<
-      [string, string, string, string | null]
-    >('deck/' + d.id, d.title);
-    return { ...d, title, description, emoji, libraryId };
+    const [title, description, emoji, libraryId, cover, voice] =
+      await this.open<
+        [string, string, string, string | null, string?, string?]
+      >('deck/' + d.id, d.title);
+    return {
+      ...d,
+      title,
+      description,
+      emoji,
+      libraryId,
+      ...(cover ? { cover } : {}),
+      ...(voice ? { voice } : {}),
+    };
   }
 
   async sealCard<T extends Card>(c: T): Promise<T> {
@@ -178,30 +242,44 @@ export class VaultCipher {
   }
 
   async readCard(c: Card): Promise<Card> {
-    const [question, answer, thumbnailDataUrl, deckId, imageId] = await this.open<
-      [string, string, string | null, string, string | null]
-    >('card/' + c.id, c.question);
+    const [question, answer, thumbnailDataUrl, deckId, imageId] =
+      await this.open<[string, string, string | null, string, string | null]>(
+        'card/' + c.id,
+        c.question
+      );
     if (c.deckId !== deckId || (c.imageId ?? null) !== imageId)
       throw new Error('Карточка повреждена');
     return { ...c, question, answer, thumbnailDataUrl };
   }
 
   async sealImage(image: StoredImage): Promise<StoredImage> {
-    return { ...image, dataUrl: await this.seal('image/' + image.id, image.dataUrl) };
+    return {
+      ...image,
+      dataUrl: await this.seal('image/' + image.id, image.dataUrl),
+    };
   }
 
   async readImage(image: StoredImage): Promise<StoredImage> {
-    return { ...image, dataUrl: await this.open<string>('image/' + image.id, image.dataUrl) };
+    return {
+      ...image,
+      dataUrl: await this.open<string>('image/' + image.id, image.dataUrl),
+    };
   }
 
   async sealQueued(record: OutboxRecord): Promise<OutboxRecord> {
     const entry = record.entry;
     if (entry.kind === 'upsert-deck')
-      return { ...record, entry: { ...entry, deck: await this.sealDeck(entry.deck) } };
+      return {
+        ...record,
+        entry: { ...entry, deck: await this.sealDeck(entry.deck) },
+      };
     if (entry.kind === 'upsert-cards')
       return {
         ...record,
-        entry: { ...entry, cards: await Promise.all(entry.cards.map((c) => this.sealCard(c))) },
+        entry: {
+          ...entry,
+          cards: await Promise.all(entry.cards.map((c) => this.sealCard(c))),
+        },
       };
     return record;
   }

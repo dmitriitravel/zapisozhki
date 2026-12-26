@@ -78,28 +78,45 @@ export class DeckDetailComponent {
     () => this.study.buildQueue(this.deckId(), this.store.now()).length
   );
 
-  readonly deckMenuOptions = computed<readonly ActionSheetOption<DeckMenuAction>[]>(
-    () => [
-      { id: 'edit', label: 'Изменить', icon: 'pencil' },
-      {
-        id: 'toggle-active',
-        label: this.deck()?.isActive
-          ? 'Убрать из Drilling list'
-          : 'Добавить в Drilling list',
-        icon: this.deck()?.isActive ? 'eye-off' : 'eye',
-      },
-      { id: 'reset-all', label: 'Сбросить прогресс всех карточек', icon: 'rotate-ccw' },
-      { id: 'delete', label: 'Удалить колоду', icon: 'trash', destructive: true },
-    ]
-  );
+  readonly deckMenuOptions = computed<
+    readonly ActionSheetOption<DeckMenuAction>[]
+  >(() => [
+    { id: 'edit', label: 'Изменить', icon: 'pencil' },
+    {
+      id: 'toggle-active',
+      label: this.deck()?.isActive
+        ? 'Убрать из Drilling list'
+        : 'Добавить в Drilling list',
+      icon: this.deck()?.isActive ? 'eye-off' : 'eye',
+    },
+    {
+      id: 'reset-all',
+      label: 'Сбросить прогресс всех карточек',
+      icon: 'rotate-ccw',
+    },
+    { id: 'delete', label: 'Удалить колоду', icon: 'trash', destructive: true },
+  ]);
 
-  readonly cardMenuOptions = computed<readonly ActionSheetOption<CardMenuAction>[]>(() => [
+  readonly cardMenuOptions = computed<
+    readonly ActionSheetOption<CardMenuAction>[]
+  >(() => [
     ...(this.canSpeak
-      ? [{ id: 'speak' as const, label: 'Озвучить вопрос', icon: 'volume' as const }]
+      ? [
+          {
+            id: 'speak' as const,
+            label: 'Озвучить вопрос',
+            icon: 'volume' as const,
+          },
+        ]
       : []),
     { id: 'edit', label: 'Редактировать', icon: 'pencil' },
     { id: 'reset', label: 'Сбросить прогресс', icon: 'rotate-ccw' },
-    { id: 'delete', label: 'Удалить карточку', icon: 'trash', destructive: true },
+    {
+      id: 'delete',
+      label: 'Удалить карточку',
+      icon: 'trash',
+      destructive: true,
+    },
   ]);
 
   setQuery(value: string): void {
@@ -148,7 +165,7 @@ export class DeckDetailComponent {
   train(mode: StudyMode): void {
     this.telegram.hapticImpact('medium');
     void this.router.navigate(['/drilling'], {
-      queryParams: { deckId: this.deckId(), mode: mode === 'dremo' ? null : mode },
+      queryParams: { deckId: this.deckId(), mode },
     });
   }
 
@@ -171,7 +188,9 @@ export class DeckDetailComponent {
       case 'toggle-active':
         await this.store.setDeckActive(deck.id, !deck.isActive);
         this.toast.show(
-          deck.isActive ? 'Колода убрана из Drilling list' : 'Колода добавлена в Drilling list'
+          deck.isActive
+            ? 'Колода убрана из Drilling list'
+            : 'Колода добавлена в Drilling list'
         );
         return;
       case 'reset-all': {

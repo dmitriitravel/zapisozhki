@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, NgZone, inject, signal } from '@angular/core';
+import { ToastService } from '../toast/toast.service';
 import { MemoStore } from '../store/memo-store.service';
 import { detectSpeechLanguage, toWebSpeechRate } from './speech-language';
 
@@ -25,29 +26,49 @@ export class SpeechService {
     return this.getSynth() !== null;
   }
 
-  speak(text: string): void {
+  private readonly toast = inject(ToastService);
+  private token = 0;
+  speak(text: string, lang?: string): void {
     const synth = this.getSynth();
     const trimmed = text.trim();
-    if (!synth || !trimmed) {
+    if (!synth) {
+      this.toast.show('Озвучка недоступна на этом устройстве');
       return;
     }
+    if (!trimmed) {
+      return;
+    }
+    const current = ++this.token;
     synth.cancel();
 
-    const language = detectSpeechLanguage(trimmed);
+    const language = lang || detectSpeechLanguage(trimmed);
     const utterance = new SpeechSynthesisUtterance(trimmed);
     utterance.lang = language;
     utterance.rate = toWebSpeechRate(this.store.settings().speechRate);
     const voice = pickVoice(synth.getVoices(), language);
+    if (!voice && synth.getVoices().length && lang) {
+      this.toast.show('Голос для этого языка недоступен');
+      this.stop();
+      return;
+    }
     if (voice) {
       utterance.voice = voice;
     }
     const finish = (): void =>
       this.zone.run(() => {
+        if (this.token !== current) return;
         this.speakingState.set(false);
         this.speakingTextState.set(null);
       });
     utterance.onend = finish;
-    utterance.onerror = finish;
+    utterance.onerror = (e) => {
+      if (
+        current === this.token &&
+        !['canceled', 'interrupted'].includes(e.error)
+      )
+        this.toast.show('Не удалось воспроизвести голос');
+      finish();
+    };
 
     this.speakingState.set(true);
     this.speakingTextState.set(trimmed);
@@ -55,15 +76,16 @@ export class SpeechService {
   }
 
   /** Повторное нажатие на динамик во время речи останавливает её. */
-  toggle(text: string): void {
+  toggle(text: string, lang?: string): void {
     if (this.speakingState() && this.speakingTextState() === text.trim()) {
       this.stop();
       return;
     }
-    this.speak(text);
+    this.speak(text, lang);
   }
 
   stop(): void {
+    ++this.token;
     this.getSynth()?.cancel();
     this.speakingState.set(false);
     this.speakingTextState.set(null);

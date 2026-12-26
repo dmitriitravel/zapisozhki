@@ -57,3 +57,31 @@
 .row-icon {
   color: var(--memo-accent);
 }
+.cover-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 142px;
+  padding: 16px;
+  border: 1px dashed var(--memo-hint);
+  color: var(--memo-hint);
+  border-radius: 16px;
+  cursor: pointer;
+  position: relative;
+}
+.cover-picker img {
+  width: 122px;
+  height: 122px;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.cover-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}

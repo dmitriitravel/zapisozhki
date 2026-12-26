@@ -1,3 +1,4 @@
+import { ImageService } from '../../../core/images/image.service';
 import { Location } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -45,12 +46,43 @@ export class DeckEditorComponent {
   private readonly formState = signal<DeckEditorForm>(EMPTY_FORM);
   private readonly savingState = signal(false);
 
+  private readonly images = inject(ImageService);
+  readonly uploading = signal(false);
+  readonly voices = [
+    ['', 'Определять автоматически'],
+    ['ru-RU', 'Русский'],
+    ['en-US', 'Английский'],
+    ['fr-FR', 'Французский'],
+    ['de-DE', 'Немецкий'],
+    ['es-ES', 'Испанский'],
+    ['it-IT', 'Итальянский'],
+    ['ar-SA', 'Арабский'],
+    ['zh-CN', 'Китайский'],
+  ];
+  async upload(file?: File) {
+    if (!file) return;
+    this.uploading.set(true);
+    try {
+      const image = await this.images.processFile(file);
+      this.patch({ cover: image.thumbnailDataUrl });
+    } catch {
+      this.toast.error('Не удалось прочитать изображение');
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+  patch(next: Partial<DeckEditorForm>) {
+    this.formState.update((form) => ({ ...form, ...next }));
+  }
   readonly emojis = DECK_EMOJIS;
   readonly form = this.formState.asReadonly();
   readonly isSaving = this.savingState.asReadonly();
   readonly isEdit = computed(() => Boolean(this.deckId()));
   readonly canSave = computed(
-    () => this.formState().title.trim().length > 0 && !this.savingState()
+    () =>
+      this.formState().title.trim().length > 0 &&
+      !this.savingState() &&
+      !this.uploading()
   );
 
   constructor() {
@@ -121,6 +153,8 @@ export class DeckEditorComponent {
     if (deck) {
       this.formState.set({
         title: deck.title,
+        cover: deck.cover,
+        voice: deck.voice,
         description: deck.description,
         emoji: deck.emoji,
         isActive: deck.isActive,

@@ -2,7 +2,7 @@ import { ReviewGrade } from '@memo/shared/spaced-repetition';
 import { Card } from '../models/interfaces';
 
 /** Memo — обе стороны видны сразу, без оценок; Dremo — переворот и оценка. */
-export type StudyMode = 'memo' | 'dremo';
+export type StudyMode = 'memo' | 'dremo' | 'manual';
 
 export interface SessionResult {
   readonly reviewed: number;

@@ -68,14 +68,14 @@
     <button type="button" class="memo-row" (click)="toggle('swipeToRate')">
       <div class="memo-row__body">
         <div class="memo-row__title">Оценка свайпом</div>
-        <div class="memo-row__subtitle">Вправо — «Есть», влево — «Ещё раз»</div>
+        <div class="memo-row__subtitle">По расписанию. Вправо — «Помню», влево — «Забыл»</div>
       </div>
       <span class="memo-switch" [class.memo-switch--on]="settings().swipeToRate"></span>
     </button>
     <button type="button" class="memo-row" (click)="toggle('imageOnlyFront')">
       <div class="memo-row__body">
         <div class="memo-row__title">Только картинка на лицевой стороне</div>
-        <div class="memo-row__subtitle">Если у карточки есть изображение, вопрос показывается после переворота</div>
+        <div class="memo-row__subtitle">При наличии изображения текст вопроса скрывается</div>
       </div>
       <span class="memo-switch" [class.memo-switch--on]="settings().imageOnlyFront"></span>
     </button>
@@ -87,7 +87,7 @@
       <button type="button" class="memo-row" (click)="toggle('autoSpeak')">
         <div class="memo-row__body">
           <div class="memo-row__title">Озвучивать при перевороте</div>
-          <div class="memo-row__subtitle">Вопрос произносится автоматически, когда вы открываете ответ</div>
+          <div class="memo-row__subtitle">При открытии ответа прозвучит его текст</div>
         </div>
         <span class="memo-switch" [class.memo-switch--on]="settings().autoSpeak"></span>
       </button>
@@ -139,6 +139,16 @@
     </label>
   </div>
 
+  <div class="memo-section">
+    <div class="memo-section__title">Стороны карточки в очереди</div>
+    @for(control of faceControls;track control.key){
+      <button type="button" class="memo-row" role="switch" [attr.aria-checked]="!!settings()[control.key]" (click)="toggle(control.key)">
+        <span class="memo-row__body">{{control.title}}</span>
+        <span class="memo-switch" [class.memo-switch--on]="settings()[control.key]"></span>
+      </button>
+    }
+  </div>
+  @if(shortcut()){<button type="button" class="memo-btn memo-btn--navy memo-btn--block" (click)="addShortcut()">Добавить на главный экран</button>}
   <memo-pin-settings />
 
   <div class="memo-section">

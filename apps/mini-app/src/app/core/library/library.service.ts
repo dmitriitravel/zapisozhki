@@ -32,7 +32,9 @@ export class LibraryService {
     this.loadingState.set(true);
     try {
       const entries = await firstValueFrom(
-        this.http.get<readonly LibraryIndexEntry[]>(`${LIBRARY_BASE}/index.json`)
+        this.http.get<readonly LibraryIndexEntry[]>(
+          `${LIBRARY_BASE}/index.json`
+        )
       );
       this.entriesState.set(entries);
     } finally {
@@ -47,13 +49,19 @@ export class LibraryService {
 
   /** Идентификатор колоды пользователя, созданной из этой библиотечной (самой свежей). */
   getInstalledDeckId(libraryId: string): string | null {
-    return this.store.decks().find((deck) => deck.libraryId === libraryId)?.id ?? null;
+    return (
+      this.store.decks().find((deck) => deck.libraryId === libraryId)?.id ??
+      null
+    );
   }
 
-  async install(entry: LibraryIndexEntry): Promise<Deck> {
-    const libraryDeck = await firstValueFrom(
+  preview(entry: LibraryIndexEntry) {
+    return firstValueFrom(
       this.http.get<LibraryDeck>(`${LIBRARY_BASE}/${entry.file}`)
     );
+  }
+  async install(entry: LibraryIndexEntry): Promise<Deck> {
+    const libraryDeck = await this.preview(entry);
     const deck = await this.store.createDeck(
       {
         title: libraryDeck.title,
@@ -64,7 +72,9 @@ export class LibraryService {
       libraryDeck.id
     );
     const drafts = await Promise.all(
-      libraryDeck.cards.map((card) => this.toDraft(card.question, card.answer, card.imageUrl))
+      libraryDeck.cards.map((card) =>
+        this.toDraft(card.question, card.answer, card.imageUrl)
+      )
     );
     await this.store.createCards(deck.id, drafts);
     return deck;
@@ -79,7 +89,9 @@ export class LibraryService {
       return { question, answer, imageId: null, thumbnailDataUrl: null };
     }
     try {
-      const processed = await this.images.processUrl(`${LIBRARY_BASE}/${imageUrl}`);
+      const processed = await this.images.processUrl(
+        `${LIBRARY_BASE}/${imageUrl}`
+      );
       await this.images.save(processed.full);
       return {
         question,

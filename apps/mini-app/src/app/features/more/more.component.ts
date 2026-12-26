@@ -14,7 +14,11 @@ import { PinSettingsComponent } from './pin-settings.component';
 import { BackupService } from '../../core/backup/backup.service';
 import { SyncService } from '../../core/cloud/sync.service';
 import { SyncStatus } from '../../core/cloud/interfaces';
-import { AppSettings, BackupSummary, StudyStats } from '../../core/models/interfaces';
+import {
+  AppSettings,
+  BackupSummary,
+  StudyStats,
+} from '../../core/models/interfaces';
 import { ProfileService } from '../../core/profile/profile.service';
 import {
   SPEECH_RATE_MAX,
@@ -71,7 +75,8 @@ export class MoreComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly importInput = viewChild<ElementRef<HTMLInputElement>>('importInput');
+  private readonly importInput =
+    viewChild<ElementRef<HTMLInputElement>>('importInput');
 
   private readonly statsState = signal<StudyStats | null>(null);
   private readonly cloudSummaryState = signal<BackupSummary | null>(null);
@@ -95,7 +100,9 @@ export class MoreComponent implements OnInit {
   readonly speechRateMin = SPEECH_RATE_MIN;
   readonly speechRateMax = SPEECH_RATE_MAX;
   readonly speechRateStep = SPEECH_RATE_STEP;
-  readonly speechRateLabel = computed(() => describeSpeechRate(this.store.settings().speechRate));
+  readonly speechRateLabel = computed(() =>
+    describeSpeechRate(this.store.settings().speechRate)
+  );
   readonly canDecrease = computed(
     () => this.store.settings().newCardsPerDay > NEW_CARDS_PER_DAY_MIN
   );
@@ -104,7 +111,9 @@ export class MoreComponent implements OnInit {
   );
   readonly isCloudSyncAvailable = this.sync.isAvailable();
   readonly syncStatus = this.sync.status;
-  readonly syncView = computed((): SyncPresentation => describeSync(this.sync.status()));
+  readonly syncView = computed(
+    (): SyncPresentation => describeSync(this.sync.status())
+  );
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -115,7 +124,18 @@ export class MoreComponent implements OnInit {
     });
   }
 
+  readonly shortcut = signal(false);
+  readonly faceControls = [
+    { key: 'showFrontImage', title: 'Изображение в вопросе' },
+    { key: 'showBackQuestion', title: 'Текст вопроса под ответом' },
+    { key: 'showBackImage', title: 'Миниатюра на стороне ответа' },
+    { key: 'hearAnswer', title: 'Слушать ответ до переворота' },
+  ] as const;
+  addShortcut() {
+    this.telegram.addShortcut();
+  }
   ngOnInit(): void {
+    this.telegram.checkShortcut((show) => this.shortcut.set(show));
     void this.refreshStats();
     void this.refreshCloudSummary();
   }
@@ -124,7 +144,10 @@ export class MoreComponent implements OnInit {
     const current = this.store.settings().newCardsPerDay;
     const next = Math.min(
       NEW_CARDS_PER_DAY_MAX,
-      Math.max(NEW_CARDS_PER_DAY_MIN, current + direction * NEW_CARDS_PER_DAY_STEP)
+      Math.max(
+        NEW_CARDS_PER_DAY_MIN,
+        current + direction * NEW_CARDS_PER_DAY_STEP
+      )
     );
     if (next === current) {
       return;
@@ -133,9 +156,23 @@ export class MoreComponent implements OnInit {
     await this.store.updateSettings({ newCardsPerDay: next });
   }
 
-  async toggle(key: 'swipeToRate' | 'imageOnlyFront' | 'autoSpeak'): Promise<void> {
+  async toggle(
+    key:
+      | 'showFrontImage'
+      | 'showBackQuestion'
+      | 'showBackImage'
+      | 'hearAnswer'
+      | 'swipeToRate'
+      | 'imageOnlyFront'
+      | 'autoSpeak'
+  ): Promise<void> {
     this.telegram.hapticSelection();
-    const patch: Partial<AppSettings> = { [key]: !this.store.settings()[key] };
+    const value = !this.store.settings()[key];
+    const patch: Partial<AppSettings> = {
+      [key]: value,
+      ...(key === 'imageOnlyFront' && value ? { showFrontImage: true } : {}),
+      ...(key === 'showFrontImage' && !value ? { imageOnlyFront: false } : {}),
+    };
     await this.store.updateSettings(patch);
   }
 
@@ -170,7 +207,9 @@ export class MoreComponent implements OnInit {
     }
     this.userNameTimer = setTimeout(() => {
       this.userNameTimer = null;
-      void this.store.updateSettings({ userName: value.slice(0, USER_NAME_MAX_LENGTH) });
+      void this.store.updateSettings({
+        userName: value.slice(0, USER_NAME_MAX_LENGTH),
+      });
     }, USER_NAME_SAVE_DELAY_MS);
   }
 
@@ -198,7 +237,11 @@ export class MoreComponent implements OnInit {
     await this.run('cloud-restore', async () => {
       const restored = await this.backup.restoreFromCloud();
       this.toast.success(
-        `Восстановлено: ${formatCount(restored.deckCount, ['колода', 'колоды', 'колод'])}`
+        `Восстановлено: ${formatCount(restored.deckCount, [
+          'колода',
+          'колоды',
+          'колод',
+        ])}`
       );
       await this.refreshStats();
     });
@@ -233,7 +276,11 @@ export class MoreComponent implements OnInit {
       this.importPassword.set('');
       const summary = await this.backup.importFromFile(file, password);
       this.toast.success(
-        `Импортировано: ${formatCount(summary.cardCount, ['карточка', 'карточки', 'карточек'])}`
+        `Импортировано: ${formatCount(summary.cardCount, [
+          'карточка',
+          'карточки',
+          'карточек',
+        ])}`
       );
       await this.refreshStats();
     });
@@ -247,7 +294,10 @@ export class MoreComponent implements OnInit {
     return formatCount(count, ['день', 'дня', 'дней']);
   }
 
-  private async run(operation: BackupOperation, action: () => Promise<void>): Promise<void> {
+  private async run(
+    operation: BackupOperation,
+    action: () => Promise<void>
+  ): Promise<void> {
     if (this.operationState()) {
       return;
     }
@@ -257,7 +307,9 @@ export class MoreComponent implements OnInit {
       this.telegram.hapticNotification('success');
     } catch (error) {
       this.telegram.hapticNotification('error');
-      this.toast.error(error instanceof Error ? error.message : 'Что-то пошло не так');
+      this.toast.error(
+        error instanceof Error ? error.message : 'Что-то пошло не так'
+      );
     } finally {
       this.operationState.set(null);
     }
@@ -282,7 +334,11 @@ export class MoreComponent implements OnInit {
 function describeSync(status: SyncStatus): SyncPresentation {
   const pending =
     status.pendingCount > 0
-      ? ` · в очереди ${formatCount(status.pendingCount, ['изменение', 'изменения', 'изменений'])}`
+      ? ` · в очереди ${formatCount(status.pendingCount, [
+          'изменение',
+          'изменения',
+          'изменений',
+        ])}`
       : '';
   const icon: IconName =
     status.state === 'idle'
@@ -292,9 +348,19 @@ function describeSync(status: SyncStatus): SyncPresentation {
       : 'cloud';
   switch (status.state) {
     case 'disabled':
-      return { icon, title: 'Облако отключено', subtitle: status.message, tone: 'muted' };
+      return {
+        icon,
+        title: 'Облако отключено',
+        subtitle: status.message,
+        tone: 'muted',
+      };
     case 'unauthenticated':
-      return { icon, title: 'Нет входа', subtitle: status.message, tone: 'muted' };
+      return {
+        icon,
+        title: 'Нет входа',
+        subtitle: status.message,
+        tone: 'muted',
+      };
     case 'syncing':
       return {
         icon,
@@ -303,7 +369,12 @@ function describeSync(status: SyncStatus): SyncPresentation {
         tone: 'accent',
       };
     case 'offline':
-      return { icon, title: 'Нет сети', subtitle: `${status.message}${pending}`, tone: 'warning' };
+      return {
+        icon,
+        title: 'Нет сети',
+        subtitle: `${status.message}${pending}`,
+        tone: 'warning',
+      };
     case 'error':
       return {
         icon,

@@ -1,5 +1,12 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Injectable, effect, inject, signal, untracked } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { MemoRepository } from '../db/memo-repository.service';
 import { StoredImage } from '../models/interfaces';
@@ -24,7 +31,12 @@ import {
   SyncPullResponse,
   SyncStatus,
 } from './interfaces';
-import { buildPushPlan, isPayloadEmpty, needsSnapshot, splitPushPayload } from './push-plan';
+import {
+  buildPushPlan,
+  isPayloadEmpty,
+  needsSnapshot,
+  splitPushPayload,
+} from './push-plan';
 import { SupabaseClientService } from './supabase-client.service';
 
 /** Пауза после локального изменения перед отправкой — чтобы склеить серию правок. */
@@ -95,6 +107,7 @@ export class SyncService {
   constructor() {
     effect(() => {
       this.repository.outboxVersion();
+      this.repository.orders.changes();
       untracked(() => this.scheduleFlush());
     });
   }
@@ -123,11 +136,17 @@ export class SyncService {
     const window = this.document.defaultView;
     window?.addEventListener('online', this.onOnline);
     this.document.addEventListener('visibilitychange', this.onVisibilityChange);
-    const timer = setInterval(() => void this.request({ pull: true }), PULL_INTERVAL_MS);
+    const timer = setInterval(
+      () => void this.request({ pull: true }),
+      PULL_INTERVAL_MS
+    );
     this.destroyRef.onDestroy(() => {
       clearInterval(timer);
       window?.removeEventListener('online', this.onOnline);
-      this.document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      this.document.removeEventListener(
+        'visibilitychange',
+        this.onVisibilityChange
+      );
       this.clearTimers();
     });
 
@@ -152,7 +171,12 @@ export class SyncService {
       }
       this.session = session;
       this.vault.assertOwner(session.userId);
-      const image = await downloadSealed(client, session.userId, this.vault.cipher, imageId);
+      const image = await downloadSealed(
+        client,
+        session.userId,
+        this.vault.cipher,
+        imageId
+      );
       await this.repository.putImageFromCloud(image);
       return image;
     } catch {
@@ -185,7 +209,10 @@ export class SyncService {
 
   private async runCycle(options: CycleOptions): Promise<void> {
     if (this.document.defaultView?.navigator.onLine === false) {
-      this.patchStatus({ state: 'offline', message: 'Нет сети — изменения отправятся позже' });
+      this.patchStatus({
+        state: 'offline',
+        message: 'Нет сети — изменения отправятся позже',
+      });
       return;
     }
     this.patchStatus({ state: 'syncing', message: '' });
@@ -193,7 +220,10 @@ export class SyncService {
       const client = await this.supabase.getClient();
       const session = await this.auth.ensureSession();
       if (!session) {
-        this.patchStatus({ state: 'unauthenticated', message: 'Нет входа через Telegram' });
+        this.patchStatus({
+          state: 'unauthenticated',
+          message: 'Нет входа через Telegram',
+        });
         return;
       }
       this.session = session;
@@ -202,9 +232,17 @@ export class SyncService {
       // Commit pending changes first. A stale pull must not replace local restores
       // or reintroduce a card that has just been deleted on this device.
       await this.flush(client, session);
-      if (options.pull || Date.now() - this.lastPullAt > PULL_INTERVAL_MS) {
-        await this.pull(client);
-      }
+      const refresh =
+        options.pull ||
+        Date.now() - this.lastPullAt > PULL_INTERVAL_MS ||
+        (await this.repository.countOutbox()) > 0;
+      if (refresh) await this.pull(client);
+      await this.repository.orders.sync(
+        client,
+        this.store.cards(),
+        this.store.decks(),
+        refresh
+      );
 
       this.failures = 0;
       this.patchStatus({
@@ -218,7 +256,8 @@ export class SyncService {
       this.patchStatus({
         state: 'error',
         pendingCount: await this.repository.countOutbox(),
-        message: error instanceof Error ? error.message : 'Ошибка синхронизации',
+        message:
+          error instanceof Error ? error.message : 'Ошибка синхронизации',
       });
       this.scheduleRetry();
     }
@@ -226,14 +265,17 @@ export class SyncService {
 
   private async ensureAccount(session: CloudSession): Promise<void> {
     this.vault.assertOwner(session.userId);
-    if ((await this.repository.getMeta(META_CLOUD_USER_ID)) !== session.userId) {
+    if (
+      (await this.repository.getMeta(META_CLOUD_USER_ID)) !== session.userId
+    ) {
       throw new Error('Сменился аккаунт. Откройте приложение заново');
     }
   }
 
   private async pull(client: SupabaseClient): Promise<void> {
     const sinceMeta = await this.repository.getMeta(META_LAST_PULL_AT);
-    const since = this.checkedLegacy && typeof sinceMeta === 'number' ? sinceMeta : null;
+    const since =
+      this.checkedLegacy && typeof sinceMeta === 'number' ? sinceMeta : null;
     const { data, error } = await client.rpc('sync_pull', { since });
     if (error) {
       throw new Error(`Загрузка из облака: ${error.message}`);
@@ -242,7 +284,10 @@ export class SyncService {
       throw new Error('Неполный ответ облака');
     const batch = await readBatch(this.vault.cipher, normalizeBatch(data));
     const result = await this.repository.applyRemoteBatch(batch);
-    await this.repository.setMeta(META_LAST_PULL_AT, batch.serverTime - PULL_OVERLAP_MS);
+    await this.repository.setMeta(
+      META_LAST_PULL_AT,
+      batch.serverTime - PULL_OVERLAP_MS
+    );
     this.lastPullAt = Date.now();
 
     if (result.changed) {
@@ -257,12 +302,17 @@ export class SyncService {
     }
   }
 
-  private async flush(client: SupabaseClient, session: CloudSession): Promise<void> {
+  private async flush(
+    client: SupabaseClient,
+    session: CloudSession
+  ): Promise<void> {
     const records = await this.repository.getOutbox();
     if (records.length === 0) {
       return;
     }
-    const snapshot = needsSnapshot(records) ? await this.repository.getSnapshot() : null;
+    const snapshot = needsSnapshot(records)
+      ? await this.repository.getSnapshot()
+      : null;
     const plan = buildPushPlan(records, snapshot);
 
     await this.uploadImages(
@@ -300,7 +350,9 @@ export class SyncService {
             data.deleted_at === null &&
             data.question !== card.question)
         ) {
-          throw new Error('Облако не подтвердило сохранение карточки. Повторим отправку');
+          throw new Error(
+            'Облако не подтвердило сохранение карточки. Повторим отправку'
+          );
         }
         this.verifiedFirstCard = true;
       }
@@ -325,12 +377,19 @@ export class SyncService {
     for (const { imageId } of operations) {
       const image = await this.repository.getImage(imageId);
       if (!image) {
-        const stillUsed = (await this.repository.getAllCards()).some((c) => c.imageId === imageId);
+        const stillUsed = (await this.repository.getAllCards()).some(
+          (c) => c.imageId === imageId
+        );
         if (stillUsed) throw new Error('Не найдено изображение для отправки');
         continue;
       }
       await uploadSealed(client, userId, this.vault.cipher, image);
-      const check = await downloadSealed(client, userId, this.vault.cipher, imageId);
+      const check = await downloadSealed(
+        client,
+        userId,
+        this.vault.cipher,
+        imageId
+      );
       if (check.dataUrl !== image.dataUrl)
         throw new Error('Не удалось проверить отправленное изображение');
     }
@@ -359,7 +418,9 @@ export class SyncService {
   ): Promise<void> {
     const { data } = await client.storage
       .from(SEALED_BUCKET)
-      .list(userId + '/' + this.vault.cipher.salt, { limit: STORAGE_LIST_LIMIT });
+      .list(userId + '/' + this.vault.cipher.salt, {
+        limit: STORAGE_LIST_LIMIT,
+      });
     const names = (data ?? [])
       .filter((o) => !keep.includes(o.name))
       .map((o) => sealedPath(userId, this.vault.cipher.salt, o.name));
@@ -394,7 +455,10 @@ export class SyncService {
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
     }
-    const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (this.failures - 1));
+    const delay = Math.min(
+      RETRY_MAX_MS,
+      RETRY_BASE_MS * 2 ** (this.failures - 1)
+    );
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.request({ pull: true });
@@ -421,7 +485,8 @@ export class SyncService {
 function normalizeBatch(raw: unknown): SyncPullResponse {
   const data = (raw ?? {}) as Partial<SyncPullResponse>;
   return {
-    serverTime: typeof data.serverTime === 'number' ? data.serverTime : Date.now(),
+    serverTime:
+      typeof data.serverTime === 'number' ? data.serverTime : Date.now(),
     decks: (data.decks ?? []).map(
       (deck): RemoteDeck => ({ ...deck, deletedAt: deck.deletedAt ?? null })
     ),

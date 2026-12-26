@@ -1,80 +1,40 @@
-.intro {
-  margin: 4px 0 16px;
+.banner {
+  border-radius: 18px;
+  height: 186px;
+  background-size: 202% auto;
+  background-repeat: no-repeat;
 }
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.install {
+  margin-top: 10px;
+  color: #fff;
+  background: #228068;
 }
-
-.entry {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: var(--memo-radius);
+.peek {
   background: var(--memo-section-bg);
-  box-shadow: 0 2px 10px var(--memo-shadow);
-}
-
-.entry__head {
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  align-items: start;
-  gap: 12px;
-}
-
-.entry__emoji {
+  padding: 15px;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: var(--memo-secondary-bg);
-  font-size: 30px;
+  gap: 14px;
+  align-items: baseline;
+  border-radius: 12px;
+  margin-bottom: 8px;
 }
-
-.entry__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.entry__title {
-  font-weight: 700;
-}
-
-.entry__description {
-  font-size: 13px;
+.peek small,
+.peek p {
   color: var(--memo-hint);
 }
-
-.entry__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
+.peek p {
+  margin: 5px 0 0;
+  font-size: 14px;
 }
-
-.entry__meta .memo-badge {
-  gap: 4px;
-}
-
-.entry__actions {
-  display: flex;
-  gap: 8px;
-}
-
-.entry__actions .memo-btn {
-  flex: 1;
-}
-
-.entry__spinner {
-  width: 16px;
-  height: 16px;
-  border-width: 2px;
-  border-top-color: currentColor;
+.installed {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #219f6f;
+  color: white;
 }

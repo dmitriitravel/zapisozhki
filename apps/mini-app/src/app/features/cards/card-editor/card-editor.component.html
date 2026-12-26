@@ -12,6 +12,31 @@
     <p class="deck-name">{{ deck.emoji }} {{ deck.title }}</p>
   }
 
+  <label class="memo-field">
+    <span class="memo-label">Ответ · Memo</span>
+    <textarea
+      class="memo-textarea"
+      placeholder="Перевод, определение или ответ"
+      rows="4"
+      maxlength="2000"
+      [value]="form().answer"
+      (input)="setAnswer($any($event.target).value)"
+    ></textarea>
+  </label>
+
+  <label class="memo-field">
+    <span class="memo-label">Вопрос · Dremo</span>
+    <textarea
+      #questionInput
+      class="memo-textarea"
+      placeholder="Слово, фраза или вопрос"
+      rows="3"
+      maxlength="1000"
+      [value]="form().question"
+      (input)="setQuestion($any($event.target).value)"
+    ></textarea>
+  </label>
+
   <div class="image-block">
     <button type="button" class="image-panel" [class.image-panel--empty]="!hasImage()" [disabled]="isImageLoading()" (click)="pickImage()">
       @if (isImageLoading()) {
@@ -48,31 +73,6 @@
     <input #fileInput class="image-block__input" type="file" accept="image/*" (change)="onFileSelected($event)" />
   </div>
 
-  <label class="memo-field">
-    <span class="memo-label">Вопрос (лицевая сторона)</span>
-    <textarea
-      #questionInput
-      class="memo-textarea"
-      placeholder="Слово, фраза или вопрос"
-      rows="3"
-      maxlength="1000"
-      [value]="form().question"
-      (input)="setQuestion($any($event.target).value)"
-    ></textarea>
-  </label>
-
-  <label class="memo-field">
-    <span class="memo-label">Ответ (обратная сторона)</span>
-    <textarea
-      class="memo-textarea"
-      placeholder="Перевод, определение или ответ"
-      rows="4"
-      maxlength="2000"
-      [value]="form().answer"
-      (input)="setAnswer($any($event.target).value)"
-    ></textarea>
-  </label>
-
   @if (canSpeak) {
     <button type="button" class="memo-btn memo-btn--secondary speak-btn" [class.speak-btn--active]="isSpeaking()" [disabled]="!form().question.trim()" (click)="speakQuestion()">
       <memo-icon [name]="isSpeaking() ? 'volume-active' : 'volume'" [size]="18" />
@@ -80,6 +80,18 @@
     </button>
   }
 
+  @if(manual && !isEdit() && !form().answer.trim()){<small class="memo-hint">Для очереди добавьте ответ и вопрос или картинку.</small>}
+  @if(form().question.trim() || form().answer.trim() || hasImage()){
+    <details class="preview-card">
+      <summary>Предпросмотр карточки</summary>
+      <section>
+        @if(pendingPreview()){<img [src]="pendingPreview()" alt="Подсказка"/>}
+        @else if(form().existingImageId){<memo-card-image [imageId]="form().existingImageId"/>}
+        {{form().question}}
+      </section>
+      <section>{{form().answer||'Добавьте ответ'}}</section>
+    </details>
+  }
   <div class="actions">
     <button type="submit" class="memo-btn memo-btn--navy memo-btn--block" [disabled]="!canSave()">
       {{ isEdit() ? 'Сохранить' : 'Создать карточку' }}

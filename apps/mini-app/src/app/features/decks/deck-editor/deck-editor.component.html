@@ -8,6 +8,19 @@
 </memo-page-header>
 
 <form class="memo-page memo-page--no-tabs" (submit)="$event.preventDefault(); save()">
+  <label class="cover-picker">
+    @if(form().cover){<img [src]="form().cover" alt="Обложка"/>}
+    @else {<memo-icon name="camera" [size]="32"/>}
+    {{uploading()?'Загружаем…':form().cover?'Сменить обложку':'Добавить обложку'}}
+    <input type="file" accept="image/*" [disabled]="uploading()" (change)="upload($any($event.target).files[0])" />
+  </label>
+  @if(form().cover){<button type="button" class="memo-btn memo-btn--secondary" (click)="patch({cover:undefined})">Убрать обложку</button>}
+  <label class="memo-field">
+    <span class="memo-label">Язык озвучки</span>
+    <select class="memo-input" [value]="form().voice || ''" (change)="patch({voice:$any($event.target).value})">
+      @for(v of voices;track v[0]){<option [value]="v[0]" [selected]="form().voice===v[0]">{{v[1]}}</option>}
+    </select>
+  </label>
   <div class="preview">
     <label class="preview__emoji">
       <input

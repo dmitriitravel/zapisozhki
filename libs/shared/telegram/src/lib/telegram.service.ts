@@ -37,6 +37,21 @@ export class TelegramService {
 
   private backButtonHandler: (() => void) | null = null;
 
+  checkShortcut(callback: (available: boolean) => void): void {
+    const app = this.webApp;
+    if (
+      !app?.isVersionAtLeast('8.0') ||
+      !app.addToHomeScreen ||
+      !app.checkHomeScreenStatus
+    )
+      return;
+    app.checkHomeScreenStatus((status) =>
+      callback(status === 'missed' || status === 'unknown')
+    );
+  }
+  addShortcut(): void {
+    if (this.webApp?.isVersionAtLeast('8.0')) this.webApp.addToHomeScreen?.();
+  }
   isAvailable(): boolean {
     return this.webApp !== null;
   }
@@ -45,7 +60,9 @@ export class TelegramService {
     if (this.webApp) {
       return this.webApp.initData;
     }
-    return this.document.defaultView?.localStorage.getItem(DEV_INIT_DATA_KEY) ?? '';
+    return (
+      this.document.defaultView?.localStorage.getItem(DEV_INIT_DATA_KEY) ?? ''
+    );
   }
 
   getColorScheme(): TelegramColorScheme {

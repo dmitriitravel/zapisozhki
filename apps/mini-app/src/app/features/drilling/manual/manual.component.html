@@ -1,0 +1,85 @@
+@if(current(); as card){
+  <div class="holder" [class.answer]="back()" [style.transform]="drag()">
+    <button type="button" class="face" [attr.aria-label]="back()?'Вернуться к вопросу':'Показать ответ'"
+      (pointerdown)="start($event)" (pointermove)="dragTo($event)" (pointerup)="end($event)"
+      (pointercancel)="cancel()" (click)="flip($event)">
+      @if(back()){
+        @if(settings().showBackImage!==false && (card.thumbnailDataUrl||photo())){
+          <img class="miniature" [src]="card.thumbnailDataUrl||photo()" alt="" draggable="false" />
+        }
+        <span class="words" [class.long]="card.answer.length+card.question.length>260">
+          <strong>{{ card.answer || 'Ответ пока не добавлен' }}</strong>
+          @if(settings().showBackQuestion!==false && card.question){ <small>{{card.question}}</small> }
+        </span>
+      } @else {
+        @if(canShowPhoto() && (photo()||card.thumbnailDataUrl)){
+          <img class="hero" [src]="photo()||card.thumbnailDataUrl" alt="Подсказка" draggable="false" (error)="failed.set(true)"/>
+        }
+        @if(text() && card.question){
+          <span class="words" [class.caption]="canShowPhoto() && (photo()||card.thumbnailDataUrl)" [class.long]="card.question.length>170"><strong>{{card.question}}</strong></span>
+        } @else if(!photo() && !card.thumbnailDataUrl){
+          <span class="words">{{failed()?'Изображение недоступно':card.imageId?'Загрузка…':'Добавьте вопрос'}}</span>
+        }
+      }
+    </button>
+    <div class="foot">
+      <button type="button" aria-label="Действия с карточкой" (click)="menu.emit(card)"><memo-icon name="more-horizontal" [size]="21"/></button>
+      @if(!back() && failed()){ <button type="button" class="plain" (click)="loadImage(card)">Загрузить снова</button> }
+      @else if((back()&&!card.answer)||(!back()&&!card.question&&!card.imageId)){
+        <a [routerLink]="['/decks',card.deckId,'cards',card.id]">{{back()?'Добавить ответ':'Изменить'}}</a>
+      } @else {
+        <button type="button" class="plain" (click)="flip()">{{back()?'К вопросу':'Показать ответ'}}</button>
+      }
+      <button type="button" [disabled]="!spoken()" [attr.aria-label]="back()||settings().hearAnswer?'Озвучить ответ':'Озвучить вопрос'" (click)="speak()">
+        <memo-icon [name]="speech.speakingText()===spoken()?'volume-active':'volume'" [size]="21"/>
+      </button>
+    </div>
+    @if(hint()){<span class="stamp">{{hint()}}</span>}
+  </div>
+  <div class="sort">
+    @if(back()){
+      <button type="button" (click)="move('first')" [disabled]="busy()">↑ В начало</button>
+      <button type="button" (click)="move('later')" [disabled]="busy()">↓ На 10 ниже</button>
+    } @else {
+      <span>Вспомните ответ и коснитесь карточки</span>
+    }
+  </div>
+  <div class="step">
+    <button type="button" [disabled]="index()===0||busy()" aria-label="Назад" (click)="go(index()-1)"><memo-icon name="chevron-left" /></button>
+    <button type="button" aria-label="Список карточек" (click)="opened.set(true)" [disabled]="busy()"><memo-icon name="list" [size]="18"/> {{index()+1}} из {{list().length}}</button>
+    <button type="button" aria-label="Дальше" [disabled]="busy()" (click)="go(index()+1)"><memo-icon name="chevron-right"/></button>
+  </div>
+} @else {
+  <div class="empty">
+    <memo-icon [size]="48" name="layers"/>
+    @if(list().length){
+      <h2>Конец списка</h2>
+      <button class="memo-btn memo-btn--navy" type="button" (click)="go(0)">С начала</button>
+      <button type="button" class="memo-btn memo-btn--secondary" (click)="go(list().length-1)">Назад</button>
+    } @else if(!store.decks().length){
+      <h2>С чего начнём?</h2>
+      <a routerLink="/decks/new" class="memo-btn memo-btn--navy">Создать колоду</a>
+      <a routerLink="/library" class="memo-btn memo-btn--secondary">Библиотека</a>
+    } @else if(!session.deckId() && !hasActive()){
+      <h2>Все колоды скрыты</h2>
+      <button type="button" class="memo-btn memo-btn--navy" (click)="choose.emit()">Выбрать колоду</button>
+    } @else {
+      <h2>Пока нет карточек</h2>
+      <button type="button" class="memo-btn memo-btn--navy" (click)="addCard.emit()">Добавить карточку</button>
+    }
+  </div>
+}
+@if(opened()){
+  <memo-bottom-sheet [title]="session.scopeTitle()" (closed)="opened.set(false)">
+    @for(c of list();track c.id;let i=$index){
+      <div class="line" [class.selected]="i===index()">
+        <button type="button" class="jump" (click)="go(i)">
+          <small>{{i+1}}</small>
+          @if(c.thumbnailDataUrl){<img [src]="c.thumbnailDataUrl" alt=""/>}
+          <span>{{c.question||'Вопрос по изображению'}}</span>
+        </button>
+        <button type="button" aria-label="Меню карточки" (click)="opened.set(false);menu.emit(c)"><memo-icon name="more-horizontal"/></button>
+      </div>
+    }
+  </memo-bottom-sheet>
+}

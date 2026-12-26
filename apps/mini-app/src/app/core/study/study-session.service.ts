@@ -23,7 +23,7 @@ export class StudySession {
   private readonly study = inject(StudyService);
 
   private readonly deckIdState = signal<string | null>(null);
-  private readonly modeState = signal<StudyMode>('dremo');
+  private readonly modeState = signal<StudyMode>(this.store.preferredMode);
   private readonly startedState = signal(false);
   private readonly flippedState = signal(false);
   private readonly resultState = signal<SessionResult>(EMPTY_SESSION_RESULT);
@@ -50,7 +50,9 @@ export class StudySession {
     const id = this.deckIdState();
     return id ? this.store.getDeckById(id) : null;
   });
-  readonly scopeTitle = computed(() => this.scopeDeck()?.title ?? 'Drilling list');
+  readonly scopeTitle = computed(
+    () => this.scopeDeck()?.title ?? 'Общая лента'
+  );
 
   /** Карточки очереди в актуальном состоянии (из стора). */
   readonly queueCards = computed(() =>
@@ -119,7 +121,9 @@ export class StudySession {
   });
 
   /** Все карточки области (для «Повторить все» и вкладки «Все» в Drilling list). */
-  readonly scopedCards = computed(() => this.study.buildFullQueue(this.deckIdState()));
+  readonly scopedCards = computed(() =>
+    this.study.buildFullQueue(this.deckIdState())
+  );
 
   readonly memoCards = computed(() => this.study.memoCards(this.deckIdState()));
 
@@ -145,7 +149,8 @@ export class StudySession {
     }
     this.deckIdState.set(deckId);
     this.memoIndexState.set(0);
-    this.start();
+    if (this.modeState() === 'manual') this.startedState.set(false);
+    else this.start();
   }
 
   setMode(mode: StudyMode): void {
@@ -153,6 +158,7 @@ export class StudySession {
       return;
     }
     this.modeState.set(mode);
+    if (mode === 'dremo' && !this.startedState()) this.start();
     this.flippedState.set(false);
   }
 

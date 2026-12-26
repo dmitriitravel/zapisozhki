@@ -65,19 +65,27 @@ describe('Account and content protection', () => {
     globalThis.indexedDB = new IDBFactory();
   });
   it('requires matching verified Telegram identity', () => {
-    const session = { user: { app_metadata: { telegram_id: 42 } } } as unknown as Session;
+    const session = {
+      user: { app_metadata: { telegram_id: 42 } },
+    } as unknown as Session;
     expect(matchesTelegramUser(session, 42)).toBe(true);
     expect(matchesTelegramUser(session, 43)).toBe(false);
     expect(matchesTelegramUser(session, null)).toBe(false);
-    expect(matchesTelegramUser({ user: { app_metadata: {} } } as Session, 42)).toBe(false);
+    expect(
+      matchesTelegramUser({ user: { app_metadata: {} } } as Session, 42)
+    ).toBe(false);
   });
   it('round-trips cards, thumbnails and deck titles without plain content', async () => {
     const payload = await protectBatch(key, sample);
     expect(JSON.stringify(payload)).not.toContain('Private');
     expect((await readBatch(key, payload)).cards).toEqual(sample.cards);
     expect((await readBatch(key, payload)).decks).toEqual(sample.decks);
-    await expect(key.readCard({ ...payload.cards[0], id: 'other' })).rejects.toThrow();
-    await expect(key.readCard({ ...payload.cards[0], imageId: 'other' })).rejects.toThrow();
+    await expect(
+      key.readCard({ ...payload.cards[0], id: 'other' })
+    ).rejects.toThrow();
+    await expect(
+      key.readCard({ ...payload.cards[0], imageId: 'other' })
+    ).rejects.toThrow();
   });
   it('binds files to their id and rejects tampering and an incorrect password', async () => {
     const data = await key.seal('file/1', 'PrivateImage');
@@ -97,7 +105,13 @@ describe('Account and content protection', () => {
     await db.unlock('alice', key, await key.header('alice'));
     await repo.putDeck(sample.decks[0]);
     await repo.putCard(sample.cards[0]);
-    await repo.putImage({ id: 'img', dataUrl: 'PrivateImage', width: 1, height: 1, createdAt: 1 });
+    await repo.putImage({
+      id: 'img',
+      dataUrl: 'PrivateImage',
+      width: 1,
+      height: 1,
+      createdAt: 1,
+    });
     const raw = await db.getDb();
     for (const name of ['cards', 'decks', 'images', 'outbox'] as const) {
       expect(JSON.stringify(await raw.getAll(name))).not.toContain('Private');
@@ -133,9 +147,13 @@ describe('Account and content protection', () => {
     const envelope = JSON.stringify({ version: 2, data, salt: key.salt });
     expect(envelope).not.toContain('Private');
     expect(await service.decode(envelope)).toEqual(payload);
-    await expect(service.decode(envelope, 'incorrect test password')).rejects.toThrow();
     await expect(
-      service.decode(JSON.stringify({ version: 2, data: data.slice(0, -5), salt: key.salt }))
+      service.decode(envelope, 'incorrect test password')
+    ).rejects.toThrow();
+    await expect(
+      service.decode(
+        JSON.stringify({ version: 2, data: data.slice(0, -5), salt: key.salt })
+      )
     ).rejects.toThrow();
   });
 
@@ -145,7 +163,13 @@ describe('Account and content protection', () => {
     await legacy.put('meta', { key: META_CLOUD_USER_ID, value: 'alice' });
     await legacy.put('cards', sample.cards[0]);
     await legacy.put('decks', sample.decks[0]);
-    const image = { id: 'img', dataUrl: 'PrivateImage', width: 1, height: 1, createdAt: 1 };
+    const image = {
+      id: 'img',
+      dataUrl: 'PrivateImage',
+      width: 1,
+      height: 1,
+      createdAt: 1,
+    };
     await legacy.put('images', image);
     const pending = {
       seq: 7,
@@ -161,7 +185,9 @@ describe('Account and content protection', () => {
     const db = TestBed.inject(AppDatabase);
     expect(await db.select('alice')).toBeNull();
     const header = await key.header('alice');
-    await expect(db.unlock('alice', key, await key.header('bob'))).rejects.toThrow();
+    await expect(
+      db.unlock('alice', key, await key.header('bob'))
+    ).rejects.toThrow();
     expect(await legacy.get('outbox', 7)).toEqual(pending);
     await db.unlock('alice', key, header);
     const repo = TestBed.inject(MemoRepository);
@@ -169,7 +195,9 @@ describe('Account and content protection', () => {
     expect(await repo.getImage('img')).toEqual(image);
     expect(await repo.getAllCards()).toEqual(sample.cards);
     for (const name of ['cards', 'decks', 'images', 'outbox'] as const) {
-      expect(JSON.stringify(await legacy.getAll(name))).not.toContain('Private');
+      expect(JSON.stringify(await legacy.getAll(name))).not.toContain(
+        'Private'
+      );
     }
     legacy.close();
   });
@@ -181,26 +209,42 @@ describe('Account and content protection', () => {
       select: jest.fn().mockReturnThis(),
       eq: jest.fn().mockReturnThis(),
       maybeSingle: async () => ({
-        data: verified ? { updated_at: 1, deleted_at: null, question: saved } : null,
+        data: verified
+          ? { updated_at: 1, deleted_at: null, question: saved }
+          : null,
       }),
     };
-    const rpc = jest.fn(async (name: string, body: { payload: SyncPullResponse }) => {
-      if (name === 'sync_pull') return { data: { ...sample, cards: [], decks: [] } };
-      saved = body.payload.cards[0].question;
-      return { data: { serverTime: 2 } };
-    });
+    const rpc = jest.fn(
+      async (name: string, body: { payload: SyncPullResponse }) => {
+        if (name === 'memo_order_pull') return { data: [] };
+        if (name === 'sync_pull')
+          return { data: { ...sample, cards: [], decks: [] } };
+        saved = body.payload.cards[0].question;
+        return { data: { serverTime: 2 } };
+      }
+    );
     const client = { rpc, from: () => query };
     TestBed.configureTestingModule({
       providers: [
         {
           provide: VaultService,
-          useValue: { cipher: key, assertOwner: jest.fn(), finishMigration: async () => undefined },
+          useValue: {
+            cipher: key,
+            assertOwner: jest.fn(),
+            finishMigration: async () => undefined,
+          },
         },
         {
           provide: CloudAuthService,
-          useValue: { isAvailable: () => true, ensureSession: async () => ({ userId: 'alice' }) },
+          useValue: {
+            isAvailable: () => true,
+            ensureSession: async () => ({ userId: 'alice' }),
+          },
         },
-        { provide: SupabaseClientService, useValue: { getClient: async () => client } },
+        {
+          provide: SupabaseClientService,
+          useValue: { getClient: async () => client },
+        },
       ],
     });
     const db = TestBed.inject(AppDatabase);
@@ -241,7 +285,9 @@ describe('Account and content protection', () => {
         });
         return { error: null };
       },
-      download: async () => ({ data: available ? { text: async () => encrypted } : null }),
+      download: async () => ({
+        data: available ? { text: async () => encrypted } : null,
+      }),
     };
     const query = {
       select: jest.fn().mockReturnThis(),
@@ -256,7 +302,9 @@ describe('Account and content protection', () => {
     const client = {
       rpc,
       from: () => query,
-      storage: { from: (bucket: string) => (bucket === 'card-images' ? legacy : secure) },
+      storage: {
+        from: (bucket: string) => (bucket === 'card-images' ? legacy : secure),
+      },
     };
     TestBed.configureTestingModule({
       providers: [
@@ -264,19 +312,24 @@ describe('Account and content protection', () => {
           provide: CloudAuthService,
           useValue: { ensureSession: async () => ({ userId: 'alice' }) },
         },
-        { provide: SupabaseClientService, useValue: { getClient: async () => client } },
+        {
+          provide: SupabaseClientService,
+          useValue: { getClient: async () => client },
+        },
         { provide: TelegramService, useValue: { isAvailable: () => true } },
       ],
     });
     const vault = TestBed.inject(VaultService);
     expect(await vault.prepare()).toBe(true);
-    await expect(vault.unlock('example passphrase for testing')).rejects.toThrow();
+    await expect(
+      vault.unlock('example passphrase for testing')
+    ).rejects.toThrow();
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(remove).not.toHaveBeenCalled();
     available = true;
-    await expect(vault.unlock('example passphrase for testing')).rejects.toThrow(
-      VaultActivationError
-    );
+    await expect(
+      vault.unlock('example passphrase for testing')
+    ).rejects.toThrow(VaultActivationError);
     expect(remove).not.toHaveBeenCalled();
     expect(TestBed.inject(AppDatabase).cipher).toBeNull();
     denied = false;

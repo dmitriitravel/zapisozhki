@@ -1,10 +1,6 @@
-<memo-page-header title="Библиотека" />
-
-<div class="memo-page">
-  <p class="memo-hint intro">
-    Готовые колоды. Добавьте колоду к себе — она скопируется в «Колоды», и её можно будет редактировать.
-  </p>
-
+<div class="memo-page shelf">
+  <h1>Библиотека</h1>
+  <p class="shelf-sub">Готовые колоды для тренировок</p>
   @if (isLoading()) {
     <div class="memo-loading"><div class="memo-spinner"></div></div>
   } @else if (hasError()) {
@@ -12,67 +8,33 @@
       <button type="button" class="memo-btn memo-btn--secondary" (click)="retry()">Повторить</button>
     </memo-empty-state>
   } @else {
-    <div class="list">
+    <div class="shelf-grid">
       @for (item of items(); track item.entry.id) {
-        <div class="entry">
-          <div class="entry__head">
-            <span class="entry__emoji">{{ item.entry.emoji }}</span>
-            <div class="entry__body">
-              <div class="entry__title">{{ item.entry.title }}</div>
-              <div class="entry__description">{{ item.entry.description }}</div>
-              <div class="entry__meta">
-                <span class="memo-badge">{{ formatCards(item.entry.cardCount) }}</span>
-                <span class="memo-badge">{{ item.entry.language }}</span>
-                @if (item.installedDeckId) {
-                  <span class="memo-badge memo-badge--success">
-                    <memo-icon name="check" [size]="12" />
-                    Добавлено
-                  </span>
-                }
-              </div>
-            </div>
-          </div>
-          <div class="entry__actions">
-            @if (item.installedDeckId; as deckId) {
-              <button type="button" class="memo-btn memo-btn--navy memo-btn--small" (click)="openDeck(deckId)">
-                <memo-icon name="folder" [size]="16" />
-                Открыть
-              </button>
-              <button
-                type="button"
-                class="memo-btn memo-btn--secondary memo-btn--small"
-                [disabled]="installingId() !== null"
-                (click)="install(item.entry)"
-              >
-                @if (installingId() === item.entry.id) {
-                  <span class="memo-spinner entry__spinner"></span>
-                } @else {
-                  <memo-icon name="refresh-cw" [size]="16" />
-                }
-                Ещё раз
-              </button>
-            } @else {
-              <button
-                type="button"
-                class="memo-btn memo-btn--navy memo-btn--small"
-                [disabled]="installingId() !== null"
-                (click)="install(item.entry)"
-              >
-                @if (installingId() === item.entry.id) {
-                  <span class="memo-spinner entry__spinner"></span>
-                } @else {
-                  <memo-icon name="plus" [size]="16" />
-                }
-                Добавить
-              </button>
-            }
-          </div>
-        </div>
-      } @empty {
-        <memo-empty-state title="Библиотека пуста">
-          <span>Готовые колоды появятся позже</span>
-        </memo-empty-state>
+        <button type="button" class="shelf-tile" (click)="preview(item)">
+          <span class="shelf-cover" [attr.data-art]="item.entry.id"></span>
+          @if(item.installedDeckId){<span class="installed" aria-label="Добавлено"><memo-icon name="check" [size]="16"/></span>}
+          <strong>{{item.entry.title}}</strong>
+          <small>{{formatCards(item.entry.cardCount)}}</small>
+        </button>
       }
     </div>
   }
 </div>
+@if(selected();as item){
+  <memo-bottom-sheet [title]="item.entry.title" (closed)="selected.set(null)">
+    <div class="banner" [attr.data-art]="item.entry.id"></div>
+    <p>{{item.entry.description}}</p>
+    @if (item.installedDeckId;as deckId){
+      <button type="button" class="memo-btn memo-btn--navy memo-btn--block" (click)="openDeck(deckId)">Открыть колоду</button>
+    }
+    <button class="memo-btn memo-btn--block install" (click)="install(item.entry)" [disabled]="!!installingId()||!content()" type="button">
+      {{ installingId() ? 'Добавляем…' : item.installedDeckId ? 'Добавить ещё одну копию' : 'Добавить в мои колоды' }}
+    </button>
+    <h3>{{formatCards(item.entry.cardCount)}}</h3>
+    @if(content();as deck){
+      @for(card of deck.cards;track $index){
+        <div class="peek"><small>{{$index+1}}</small><div><strong>{{card.question}}</strong><p>{{card.answer}}</p></div></div>
+      }
+    } @else {<div class="memo-spinner"></div>}
+  </memo-bottom-sheet>
+}

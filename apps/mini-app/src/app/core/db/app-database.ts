@@ -15,9 +15,10 @@ import {
 export const DB_NAME = 'memo-cards';
 /** v2: добавлены outbox (очередь на отправку в облако) и meta (состояние синхронизации). */
 // Older clients must not reopen an encrypted database and write plaintext.
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export interface MemoDbSchema extends DBSchema {
+  orders: { key: string; value: import('../manual/order').StoredOrder };
   decks: {
     key: string;
     value: Deck;
@@ -65,7 +66,8 @@ export class AppDatabase {
   // Never load an account from an unverified Telegram id. The old database stays
   // reserved for its previously linked owner, without copying or clearing other accounts.
   async select(owner: string): Promise<VaultHeader | null> {
-    if (this.selected && this.selected !== owner) throw new Error('Откройте приложение заново');
+    if (this.selected && this.selected !== owner)
+      throw new Error('Откройте приложение заново');
     this.selected = owner;
     if (!this.dbPromise) {
       const legacy = await this.open(DB_NAME);
@@ -81,11 +83,18 @@ export class AppDatabase {
     const stored = (await db.get('meta', META_CLOUD_USER_ID))?.value;
     if (stored && stored !== owner) throw new Error('Владелец базы изменился');
     const value = (await db.get('meta', 'vault:v1'))?.value;
-    return typeof value === 'string' ? (JSON.parse(value) as VaultHeader) : null;
+    return typeof value === 'string'
+      ? (JSON.parse(value) as VaultHeader)
+      : null;
   }
 
-  async unlock(owner: string, cipher: VaultCipher, header: VaultHeader): Promise<void> {
-    if (owner !== this.selected || !this.dbPromise) throw new Error('Не выбран аккаунт');
+  async unlock(
+    owner: string,
+    cipher: VaultCipher,
+    header: VaultHeader
+  ): Promise<void> {
+    if (owner !== this.selected || !this.dbPromise)
+      throw new Error('Не выбран аккаунт');
     await cipher.verify(owner, header);
     const db = await this.dbPromise;
     const existing = (await db.get('meta', 'vault:v1'))?.value;
@@ -112,10 +121,17 @@ export class AppDatabase {
       Promise.all(outbox.map((q) => cipher.sealQueued(q))),
     ]);
     const write = db.transaction([...stores], 'readwrite');
-    const current = await Promise.all(stores.map((store) => write.objectStore(store).getAll()));
+    const current = await Promise.all(
+      stores.map((store) => write.objectStore(store).getAll())
+    );
     if (
-      JSON.stringify(current) !== JSON.stringify([decks, cards, images, outbox, meta]) ||
-      meta.some((m) => m.key === 'vault:v1' || (m.key === META_CLOUD_USER_ID && m.value !== owner))
+      JSON.stringify(current) !==
+        JSON.stringify([decks, cards, images, outbox, meta]) ||
+      meta.some(
+        (m) =>
+          m.key === 'vault:v1' ||
+          (m.key === META_CLOUD_USER_ID && m.value !== owner)
+      )
     ) {
       await write.done;
       throw new Error('Закройте другие окна и повторите вход');
@@ -125,7 +141,9 @@ export class AppDatabase {
       ...cs.map((c) => write.objectStore('cards').put(c)),
       ...imgs.map((i) => write.objectStore('images').put(i)),
       ...queue.map((q) => write.objectStore('outbox').put(q)),
-      write.objectStore('meta').put({ key: 'vault:v1', value: JSON.stringify(header) }),
+      write
+        .objectStore('meta')
+        .put({ key: 'vault:v1', value: JSON.stringify(header) }),
       write.objectStore('meta').put({ key: META_CLOUD_USER_ID, value: owner }),
       write.objectStore('meta').delete(META_LAST_PULL_AT),
     ]);
@@ -147,6 +165,8 @@ export class AppDatabase {
           reject(new Error('Закройте остальные окна приложения'));
         },
         upgrade: (db, oldVersion) => {
+          if (oldVersion < 4)
+            db.createObjectStore('orders', { keyPath: 'scope' });
           if (oldVersion < 1) {
             db.createObjectStore('decks', { keyPath: 'id' });
 
@@ -165,7 +185,10 @@ export class AppDatabase {
             db.createObjectStore('settings', { keyPath: 'key' });
           }
           if (oldVersion < 2) {
-            db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+            db.createObjectStore('outbox', {
+              keyPath: 'seq',
+              autoIncrement: true,
+            });
             db.createObjectStore('meta', { keyPath: 'key' });
           }
         },

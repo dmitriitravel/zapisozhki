@@ -47,6 +47,7 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'Image not saved' then raise; end if;
   end;
+  assert public.memo_order_pull('{}')='[]'::jsonb;
   assert jsonb_array_length(public.sync_pull(null)->'cards')=2;
   assert (select count(*) from public.cards where question like 'memo1.%' and answer='')=2;
   begin
@@ -56,9 +57,23 @@ begin
     if sqlerrm not like 'Vault state changed%' then raise; end if;
   end;
 end; $$;
+do $$
+declare
+  op uuid[] := array['10000000-0000-4000-8000-000000000001'::uuid];
+  replay jsonb;
+begin
+  assert (public.memo_order_push('all',0,'memo1.one',op,'aaaaaaaaaaaaaaaaaaaaaa')->>'accepted')::boolean;
+  replay := public.memo_order_push('all',0,'memo1.two',op,'aaaaaaaaaaaaaaaaaaaaaa');
+  assert replay->>'accepted'='false' and replay->>'sealed'='memo1.one';
+  assert replay->'seen' = to_jsonb(op);
+  assert jsonb_array_length(public.memo_order_pull('{}'))=1;
+  assert jsonb_array_length(public.memo_order_pull('{"all":1}'))=0;
+  assert public.memo_order_push('deck/d',0,'memo1.deck',op,'aaaaaaaaaaaaaaaaaaaaaa')->>'revision'='1';
+end; $$;
 set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
 do $$
 begin
+  assert public.memo_order_pull('{}')='[]'::jsonb;
   assert jsonb_array_length(public.sync_pull(null)->'cards')=0;
   assert not exists (select from public.decks);
   assert not exists (select from public.cards);
@@ -72,6 +87,7 @@ begin
   assert not exists (select from public.cards);
   assert not exists (select from public.decks);
   assert not exists (select from storage.objects);
+  assert not has_function_privilege('public.memo_order_pull(jsonb)','execute');
   assert not has_function_privilege('public.sync_pull(bigint)','execute');
   assert not has_function_privilege('public.sync_push(jsonb)','execute');
   assert not has_function_privilege('public.enable_memo_vault(jsonb)','execute');

@@ -43,7 +43,10 @@ export class BackupService {
     return {
       version: 1,
       exportedAt: Date.now(),
-      decks,
+      orders: this.repository.orders.export(cards, decks),
+      decks: includeImages
+        ? decks
+        : decks.map((d) => ({ ...d, cover: undefined })),
       cards: includeImages ? cards : cards.map(stripImages),
       images,
       reviewLog,
@@ -57,16 +60,21 @@ export class BackupService {
     return JSON.stringify({ version: 2, salt: key.salt, data });
   }
 
-  async decode(text: string, previousPassword?: string): Promise<BackupPayload> {
+  async decode(
+    text: string,
+    previousPassword?: string
+  ): Promise<BackupPayload> {
     const raw: unknown = JSON.parse(text);
     if (!isRecord(raw) || raw['version'] !== 2) return parsePayload(raw);
     const salt = raw['salt'];
     const data = raw['data'];
-    if (typeof salt !== 'string' || typeof data !== 'string') throw new Error('Файл повреждён');
+    if (typeof salt !== 'string' || typeof data !== 'string')
+      throw new Error('Файл повреждён');
     const key = previousPassword
       ? await VaultCipher.derive(previousPassword, salt)
       : this.vault.cipher;
-    if (key.salt !== salt) throw new Error('Для копии нужен пароль исходного хранилища');
+    if (key.salt !== salt)
+      throw new Error('Для копии нужен пароль исходного хранилища');
     try {
       return parsePayload(await key.open('backup/v2', data));
     } catch {
@@ -78,9 +86,13 @@ export class BackupService {
     const payload = await this.createPayload(true);
     const ids = new Set(payload.images.map((i) => i.id));
     if (payload.cards.some((c) => c.imageId && !ids.has(c.imageId))) {
-      throw new Error('Не все изображения загружены. Проверьте сеть и повторите экспорт');
+      throw new Error(
+        'Не все изображения загружены. Проверьте сеть и повторите экспорт'
+      );
     }
-    const blob = new Blob([await this.encode(payload)], { type: 'application/json' });
+    const blob = new Blob([await this.encode(payload)], {
+      type: 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -89,7 +101,10 @@ export class BackupService {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async importFromFile(file: File, previousPassword?: string): Promise<BackupSummary> {
+  async importFromFile(
+    file: File,
+    previousPassword?: string
+  ): Promise<BackupSummary> {
     const text = await file.text();
     const payload = await this.decode(text, previousPassword);
     await this.repository.replaceAll(payload);
@@ -98,7 +113,9 @@ export class BackupService {
   }
 
   isCloudAvailable(): boolean {
-    return this.telegram.isCloudStorageAvailable() || !this.telegram.isAvailable();
+    return (
+      this.telegram.isCloudStorageAvailable() || !this.telegram.isAvailable()
+    );
   }
 
   async saveToCloud(): Promise<BackupSummary> {
@@ -106,9 +123,12 @@ export class BackupService {
     const json = await this.encode(payload);
     const chunks = splitChunks(json, CLOUD_CHUNK_SIZE);
     if (chunks.length > CLOUD_MAX_KEYS) {
-      throw new Error('Слишком много данных для облака Telegram. Используйте экспорт в файл.');
+      throw new Error(
+        'Слишком много данных для облака Telegram. Используйте экспорт в файл.'
+      );
     }
-    const prefix = CLOUD_CHUNK_PREFIX + crypto.randomUUID().replace(/-/g, '') + '_';
+    const prefix =
+      CLOUD_CHUNK_PREFIX + crypto.randomUUID().replace(/-/g, '') + '_';
     const stale = (await this.telegram.cloudGetKeys()).filter((k) =>
       k.startsWith(CLOUD_CHUNK_PREFIX)
     );
@@ -123,11 +143,14 @@ export class BackupService {
     };
 
     await Promise.all(
-      chunks.map((chunk, index) => this.telegram.cloudSetItem(`${prefix}${index}`, chunk))
+      chunks.map((chunk, index) =>
+        this.telegram.cloudSetItem(`${prefix}${index}`, chunk)
+      )
     );
     const keys = chunks.map((_, i) => prefix + i);
     const check = await this.telegram.cloudGetItems(keys);
-    if (!keys.every((k, i) => check[k] === chunks[i])) throw new Error('Ошибка проверки копии');
+    if (!keys.every((k, i) => check[k] === chunks[i]))
+      throw new Error('Ошибка проверки копии');
     await this.telegram.cloudSetItem(CLOUD_META_KEY, JSON.stringify(meta));
     if (stale.length) await this.telegram.cloudRemoveItems(stale);
     return summarize(payload);
@@ -173,7 +196,9 @@ function stripImages(card: Card): Card {
 
 function splitChunks(text: string, size: number): readonly string[] {
   const count = Math.ceil(text.length / size);
-  return Array.from({ length: count }, (_, index) => text.slice(index * size, (index + 1) * size));
+  return Array.from({ length: count }, (_, index) =>
+    text.slice(index * size, (index + 1) * size)
+  );
 }
 
 function summarize(payload: BackupPayload): BackupSummary {
@@ -197,6 +222,16 @@ function parsePayload(raw: unknown): BackupPayload {
   ) {
     throw new Error('Повреждённая резервная копия');
   }
+  const orders = raw['orders'];
+  if (
+    orders !== undefined &&
+    (!isRecord(orders) ||
+      Array.isArray(orders) ||
+      Object.values(orders).some(
+        (ids) => !Array.isArray(ids) || ids.some((id) => typeof id !== 'string')
+      ))
+  )
+    throw new Error('Повреждён порядок карточек');
   return raw as unknown as BackupPayload;
 }
 

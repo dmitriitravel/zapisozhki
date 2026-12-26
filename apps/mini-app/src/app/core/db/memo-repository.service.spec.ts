@@ -27,7 +27,12 @@ function deck(id: string, updatedAt: number): Deck {
   };
 }
 
-function card(id: string, deckId: string, updatedAt: number, imageId: string | null = null): Card {
+function card(
+  id: string,
+  deckId: string,
+  updatedAt: number,
+  imageId: string | null = null
+): Card {
   return {
     id,
     deckId,
@@ -41,7 +46,11 @@ function card(id: string, deckId: string, updatedAt: number, imageId: string | n
   };
 }
 
-function remoteDeck(id: string, updatedAt: number, deletedAt: number | null = null): RemoteDeck {
+function remoteDeck(
+  id: string,
+  updatedAt: number,
+  deletedAt: number | null = null
+): RemoteDeck {
   return { ...deck(id, updatedAt), deletedAt };
 }
 
@@ -49,7 +58,10 @@ function remoteCard(
   id: string,
   deckId: string,
   updatedAt: number,
-  options: { readonly deletedAt?: number | null; readonly imageId?: string | null } = {}
+  options: {
+    readonly deletedAt?: number | null;
+    readonly imageId?: string | null;
+  } = {}
 ): RemoteCard {
   return {
     ...card(id, deckId, updatedAt, options.imageId ?? null),
@@ -70,7 +82,13 @@ function review(id: string, cardId: string, deckId: string): ReviewLogEntry {
 }
 
 function image(id: string): StoredImage {
-  return { id, dataUrl: 'data:image/jpeg;base64,AAAA', width: 1, height: 1, createdAt: 1 };
+  return {
+    id,
+    dataUrl: 'data:image/jpeg;base64,AAAA',
+    width: 1,
+    height: 1,
+    createdAt: 1,
+  };
 }
 
 function batch(partial: Partial<SyncPullResponse>): SyncPullResponse {
@@ -108,7 +126,10 @@ describe('MemoRepository', () => {
     expect(await repository.getAllDecks()).toHaveLength(1);
     const outbox = await repository.getOutbox();
     expect(outbox).toHaveLength(1);
-    expect(outbox[0].entry).toEqual({ kind: 'upsert-deck', deck: deck('d1', 100) });
+    expect(outbox[0].entry).toEqual({
+      kind: 'upsert-deck',
+      deck: deck('d1', 100),
+    });
     expect(repository.outboxVersion()).toBe(before + 1);
   });
 
@@ -124,7 +145,11 @@ describe('MemoRepository', () => {
     expect(await repository.getImage('img1')).toBeNull();
     expect(await repository.getAllReviewLog()).toHaveLength(0);
     const last = (await repository.getOutbox()).at(-1)?.entry;
-    expect(last).toMatchObject({ kind: 'delete-card', cardId: 'c1', imageId: 'img1' });
+    expect(last).toMatchObject({
+      kind: 'delete-card',
+      cardId: 'c1',
+      imageId: 'img1',
+    });
   });
 
   it('очередь очищается до указанного seq', async () => {
@@ -151,7 +176,10 @@ describe('MemoRepository', () => {
       expect(await repository.getAllDecks()).toHaveLength(1);
       expect(await repository.getAllCards()).toHaveLength(1);
       expect(await repository.getAllReviewLog()).toHaveLength(1);
-      expect(await repository.getSettings()).toEqual({ ...DEFAULT_SETTINGS, autoSpeak: true });
+      expect(await repository.getSettings()).toEqual({
+        ...DEFAULT_SETTINGS,
+        autoSpeak: true,
+      });
       expect(await repository.getMeta(META_SETTINGS_UPDATED_AT)).toBe(50);
       expect(await repository.countOutbox()).toBe(0);
     });
@@ -170,10 +198,14 @@ describe('MemoRepository', () => {
 
     it('«последняя запись побеждает»: локальная версия новее — остаётся', async () => {
       await repository.putDeck(deck('d1', 200));
-      await repository.applyRemoteBatch(batch({ decks: [remoteDeck('d1', 100)] }));
+      await repository.applyRemoteBatch(
+        batch({ decks: [remoteDeck('d1', 100)] })
+      );
       expect((await repository.getAllDecks())[0].updatedAt).toBe(200);
 
-      await repository.applyRemoteBatch(batch({ decks: [remoteDeck('d1', 300)] }));
+      await repository.applyRemoteBatch(
+        batch({ decks: [remoteDeck('d1', 300)] })
+      );
       expect((await repository.getAllDecks())[0].updatedAt).toBe(300);
     });
 
@@ -206,7 +238,9 @@ describe('MemoRepository', () => {
     it('tombstone колоды удаляет её карточки каскадом', async () => {
       await repository.putDeck(deck('d1', 100));
       await repository.putCards([card('c1', 'd1', 100), card('c2', 'd1', 100)]);
-      await repository.applyRemoteBatch(batch({ decks: [remoteDeck('d1', 200, 200)] }));
+      await repository.applyRemoteBatch(
+        batch({ decks: [remoteDeck('d1', 200, 200)] })
+      );
       expect(await repository.getAllDecks()).toHaveLength(0);
       expect(await repository.getAllCards()).toHaveLength(0);
     });
@@ -249,5 +283,46 @@ describe('MemoRepository', () => {
     expect(await repository.getAllDecks()).toHaveLength(0);
     expect(await repository.countOutbox()).toBe(0);
     expect(await repository.getMeta(META_CLOUD_USER_ID)).toBeNull();
+  });
+
+  it('saves independent encrypted orders, preserves scheduling, restores a backup and handles deletes', async () => {
+    const d = deck('d', 1);
+    const cards = Array.from({ length: 20 }, (_, i) =>
+      card('unique-id-' + i, 'd', 100)
+    );
+    const ids = cards.map((c) => c.id);
+    await repository.putDeck(d);
+    await repository.putCards(cards, true);
+    const orders = repository.orders;
+    await orders.move(null, ids[2], 'later', cards, [d]);
+    await orders.load();
+    const snapshot = orders.export(cards, [d]);
+    expect(snapshot['all'][12]).toBe(ids[2]);
+    expect(snapshot['deck/d']).toEqual(ids);
+    expect(
+      (await repository.getAllCards()).find((c) => c.id === ids[2])
+    ).toEqual(cards[2]);
+    expect(await repository.getAllReviewLog()).toHaveLength(0);
+    const raw = await TestBed.inject(AppDatabase).getDb();
+    expect(JSON.stringify(await raw.getAll('orders'))).not.toContain(ids[2]);
+    await repository.deleteCard(ids[2], null);
+    expect(
+      orders.export(await repository.getAllCards(), [d])['all']
+    ).not.toContain(ids[2]);
+    const backup = {
+      version: 1 as const,
+      exportedAt: 1,
+      decks: [d],
+      cards,
+      images: [],
+      reviewLog: [],
+      settings: DEFAULT_SETTINGS,
+    };
+    await repository.replaceAll({ ...backup, orders: snapshot });
+    expect(orders.export(cards, [d])).toEqual(snapshot);
+    await repository.replaceAll(backup);
+    expect(orders.export(cards, [d])['all']).toEqual(
+      orders.export(cards, [d])['deck/d']
+    );
   });
 });

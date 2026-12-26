@@ -9,18 +9,18 @@ import {
 import { Router } from '@angular/router';
 import { TelegramService } from '@memo/shared/telegram';
 import { LibraryService } from '../../core/library/library.service';
-import { LibraryIndexEntry } from '../../core/models/interfaces';
+import { LibraryIndexEntry, LibraryDeck } from '../../core/models/interfaces';
 import { ToastService } from '../../core/toast/toast.service';
 import { formatCount } from '../../core/utils/format';
 import { EmptyStateComponent } from '../../ui/empty-state/empty-state.component';
 import { IconComponent } from '../../ui/icon/icon.component';
-import { PageHeaderComponent } from '../../ui/page-header/page-header.component';
+import { BottomSheetComponent } from '../../ui/bottom-sheet/bottom-sheet.component';
 import { LibraryListItem } from './interfaces';
 
 @Component({
   selector: 'memo-library',
   standalone: true,
-  imports: [PageHeaderComponent, IconComponent, EmptyStateComponent],
+  imports: [BottomSheetComponent, IconComponent, EmptyStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './library.component.html',
   styleUrl: './library.component.scss',
@@ -45,6 +45,21 @@ export class LibraryComponent implements OnInit {
     }))
   );
 
+  readonly selected = signal<LibraryListItem | null>(null);
+  readonly content = signal<LibraryDeck | null>(null);
+  async preview(item: LibraryListItem) {
+    this.content.set(null);
+    this.selected.set(item);
+    try {
+      const deck = await this.library.preview(item.entry);
+      if (this.selected() === item) this.content.set(deck);
+    } catch {
+      if (this.selected() === item) {
+        this.selected.set(null);
+        this.toast.error('Не удалось открыть колоду');
+      }
+    }
+  }
   ngOnInit(): void {
     void this.load();
   }

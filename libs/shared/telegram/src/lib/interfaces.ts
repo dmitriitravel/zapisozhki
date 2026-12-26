@@ -109,6 +109,8 @@ export interface TelegramWebApp {
   setBackgroundColor(color: string): void;
   enableClosingConfirmation(): void;
   disableClosingConfirmation(): void;
+  checkHomeScreenStatus?(callback: (status: string) => void): void;
+  addToHomeScreen?(): void;
   disableVerticalSwipes?(): void;
   enableVerticalSwipes?(): void;
   showAlert(message: string, callback?: () => void): void;

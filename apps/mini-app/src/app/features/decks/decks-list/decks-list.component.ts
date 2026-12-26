@@ -12,13 +12,13 @@ import { ToastService } from '../../../core/toast/toast.service';
 import { formatCount } from '../../../core/utils/format';
 import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.component';
 import { IconComponent } from '../../../ui/icon/icon.component';
-import { PageHeaderComponent } from '../../../ui/page-header/page-header.component';
+
 import { DeckListItem } from '../interfaces';
 
 @Component({
   selector: 'memo-decks-list',
   standalone: true,
-  imports: [RouterLink, PageHeaderComponent, EmptyStateComponent, IconComponent],
+  imports: [RouterLink, EmptyStateComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './decks-list.component.html',
   styleUrl: './decks-list.component.scss',
@@ -49,16 +49,20 @@ export class DecksListComponent {
   train(event: Event, deckId: string): void {
     event.stopPropagation();
     this.telegram.hapticImpact('medium');
-    void this.router.navigate(['/drilling'], { queryParams: { deckId } });
+    void this.router.navigate(['/drilling'], {
+      queryParams: { deckId, mode: 'manual' },
+    });
   }
 
-  /** Тумблер: включить/выключить колоду в Drilling list. */
+  /** Тумблер: включить/выключить колоду в общей ленты. */
   async toggleActive(event: Event, deck: Deck): Promise<void> {
     event.stopPropagation();
     this.telegram.hapticSelection();
     await this.store.setDeckActive(deck.id, !deck.isActive);
     this.toast.show(
-      deck.isActive ? 'Колода убрана из Drilling list' : 'Колода добавлена в Drilling list'
+      deck.isActive
+        ? 'Колода убрана из общей ленты'
+        : 'Колода добавлена в общую ленту'
     );
   }
 

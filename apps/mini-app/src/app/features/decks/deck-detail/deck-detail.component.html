@@ -10,7 +10,7 @@
 
   <div class="memo-page memo-page--no-tabs page">
     <div class="summary">
-      <span class="summary__emoji">{{ deck.emoji }}</span>
+      @if(deck.cover||deck.libraryId){<span class="shelf-cover" style="width:78px;flex:none;border-radius:14px" [attr.data-art]="deck.libraryId">@if(deck.cover){<img [src]="deck.cover" alt="" />}</span>}@else{<span class="summary__emoji">{{deck.emoji}}</span>}
       <div class="summary__body">
         @if (deck.description) {
           <p class="summary__description">{{ deck.description }}</p>
@@ -33,6 +33,7 @@
       </div>
     </div>
 
+    <button class="memo-btn memo-btn--navy memo-btn--block" type="button" [disabled]="!stats().total" (click)="train('manual')"><memo-icon name="play" [size]="18" />Открыть очередь</button>
     <div class="actions">
       <button type="button" class="memo-btn memo-btn--navy" [disabled]="stats().total === 0" (click)="train('dremo')">
         <memo-icon name="zap" [size]="18" />
@@ -43,7 +44,7 @@
       </button>
       <button type="button" class="memo-btn memo-btn--secondary" [disabled]="stats().total === 0" (click)="train('memo')">
         <memo-icon name="eye" [size]="18" />
-        Memo
+        Просмотр
       </button>
       <a [routerLink]="['/decks', deck.id, 'cards', 'new']" class="memo-btn memo-btn--secondary">
         <memo-icon name="plus" [size]="18" />

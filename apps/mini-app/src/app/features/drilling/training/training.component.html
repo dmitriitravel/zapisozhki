@@ -15,27 +15,11 @@
 
 <div class="toolbar">
   <div class="memo-mode-switch" role="tablist">
-    <button
-      type="button"
-      role="tab"
-      class="memo-mode-switch__item"
-      [class.memo-mode-switch__item--active]="session.mode() === 'memo'"
-      [attr.aria-selected]="session.mode() === 'memo'"
-      (click)="setMode('memo')"
-    >
-      Memo
-    </button>
-    <button
-      type="button"
-      role="tab"
-      class="memo-mode-switch__item"
-      [class.memo-mode-switch__item--active]="session.mode() === 'dremo'"
-      [attr.aria-selected]="session.mode() === 'dremo'"
-      (click)="setMode('dremo')"
-    >
-      Dremo
-    </button>
+    @for (tab of tabs;track tab.mode) {
+    <button type="button" role="tab" class="memo-mode-switch__item" [class.memo-mode-switch__item--active]="session.mode()===tab.mode" [attr.aria-selected]="session.mode()===tab.mode" (click)="setMode(tab.mode)">{{tab.title}}</button>
+    }
   </div>
+  @if (session.mode()!=='manual'){
   <div class="toolbar__side">
     @if (positionLabel(); as label) {
       <span class="toolbar__position">{{ label }}</span>
@@ -47,10 +31,13 @@
       }
     </button>
   </div>
+  }
 </div>
 
 <div class="memo-page content">
-  @if (session.mode() === 'dremo') {
+  @if(session.mode()==='manual'){
+    <memo-manual (menu)="openCardMenu($event)" (addCard)="addCard()" (choose)="openScopePicker()" />
+  } @else if (session.mode() === 'dremo') {
     <memo-study-session (menu)="openCardMenu($event)" (speak)="speak($event)" (addCard)="addCard()" />
   } @else {
     <memo-memo-view (menu)="openCardMenu($event)" (speak)="speak($event)" (addCard)="addCard()" />

@@ -1,71 +1,29 @@
-<memo-page-header title="Колоды">
-  <a right routerLink="/decks/new" class="memo-icon-btn memo-icon-btn--filled" aria-label="Создать колоду">
-    <memo-icon name="plus" [size]="24" />
-  </a>
-</memo-page-header>
-
-<div class="memo-page">
-  @if (items().length === 0) {
-    <memo-empty-state title="Пока нет колод">
-      <span class="hint">
-        Нажмите
-        <span class="hint__icon"><memo-icon name="landmark" [size]="22" /></span>
-        чтобы добавить колоду из библиотеки
-      </span>
-      <span class="hint">
-        Нажмите
-        <span class="hint__icon hint__icon--filled"><memo-icon name="plus" [size]="18" /></span>
-        чтобы создать свою колоду
-      </span>
-    </memo-empty-state>
-    <a routerLink="/library" class="memo-btn memo-btn--secondary memo-btn--block">
-      Открыть библиотеку
-    </a>
+<div class="memo-page shelf">
+  <div class="shelf-head"><h1>Мои колоды</h1>
+    <a routerLink="/decks/new" class="memo-icon-btn memo-icon-btn--filled" aria-label="Создать колоду"><memo-icon name="plus" [size]="24"/></a>
+  </div>
+  @if(items().length===0){
+    <memo-empty-state title="Пока нет колод">Создайте свою колоду или выберите готовую.</memo-empty-state>
+    <a routerLink="/decks/new" class="memo-btn memo-btn--navy memo-btn--block">Создать колоду</a>
+    <a routerLink="/library" class="memo-btn memo-btn--secondary memo-btn--block">Открыть библиотеку</a>
   } @else {
-    <p class="memo-hint intro">
-      Тумблер включает колоду в Drilling list — общее повторение. Молния — тренировать только эту колоду.
-      В Drilling list: {{ activeCount() }} из {{ items().length }}.
-    </p>
-    <div class="decks">
-      @for (item of items(); track item.deck.id) {
-        <div class="deck" [class.deck--inactive]="!item.deck.isActive"
-          tabindex="0"
-          (keydown.enter)="$event.target === $event.currentTarget && openDeck(item.deck.id)"
-          (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault()"
-          (keyup.space)="$event.target === $event.currentTarget && openDeck(item.deck.id)"
-          (click)="openDeck(item.deck.id)">
-          <span class="deck__emoji">{{ item.deck.emoji }}</span>
-          <span class="deck__body">
-            <span class="deck__title">{{ item.deck.title }}</span>
-            <span class="deck__badges">
-              <span class="memo-badge">{{ formatTotal(item.stats.total) }}</span>
-              @if (item.stats.newCount > 0) {
-                <span class="memo-badge memo-badge--info">Новые {{ item.stats.newCount }}</span>
-              }
-              @if (item.stats.dueCount > 0) {
-                <span class="memo-badge memo-badge--accent">К повторению {{ item.stats.dueCount }}</span>
-              }
-              @if (item.stats.learnedCount > 0) {
-                <span class="memo-badge memo-badge--success">Выучено {{ item.stats.learnedCount }}</span>
-              }
+    <p class="shelf-sub">В общей ленте {{activeCount()}} из {{items().length}}</p>
+    <div class="shelf-grid">
+      @for(item of items();track item.deck.id){
+        <article class="shelf-tile">
+          <button class="details" type="button" (click)="openDeck(item.deck.id)">
+            <span class="shelf-cover" [attr.data-art]="item.deck.libraryId">
+              @if(item.deck.cover){<img [src]="item.deck.cover" alt=""/>}
+              @else if(!item.deck.libraryId){<span>{{item.deck.emoji}}</span>}
             </span>
-          </span>
-          <span class="deck__controls">
-            <button
-              type="button"
-              class="memo-switch"
-              role="switch"
-              [class.memo-switch--on]="item.deck.isActive"
-              [attr.aria-checked]="item.deck.isActive"
-              aria-label="В Drilling list"
-              (click)="toggleActive($event, item.deck)"
-            ></button>
-            <button type="button" class="memo-icon-btn memo-icon-btn--filled" aria-label="Тренировать колоду" (click)="train($event, item.deck.id)">
-              <memo-icon name="zap" [size]="20" />
-            </button>
-            <memo-icon name="chevron-right" [size]="20" class="deck__chevron" />
-          </span>
-        </div>
+            <strong>{{item.deck.title}}</strong>
+            <small>{{formatTotal(item.stats.total)}}{{item.deck.isActive?'':' · Скрыта'}}</small>
+          </button>
+          <button type="button" class="play" [attr.aria-label]="'Открыть очередь '+item.deck.title" (click)="train($event,item.deck.id)"><memo-icon name="play" [size]="18"/></button>
+          <button type="button" class="visibility" [attr.aria-label]="item.deck.isActive?'Скрыть из общей ленты':'Включить в общую ленту'" (click)="toggleActive($event,item.deck)">
+            <memo-icon [name]="item.deck.isActive?'eye':'eye-off'" [size]="18"/>
+          </button>
+        </article>
       }
     </div>
   }
