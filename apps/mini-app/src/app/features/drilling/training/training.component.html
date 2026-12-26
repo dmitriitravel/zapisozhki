@@ -54,5 +54,5 @@
   <memo-drilling-list-sheet (open)="openCard($event)" (menu)="openCardMenu($event)" (closed)="closeList()" />
 }
 @if (cardMenuTarget(); as card) {
-  <memo-action-sheet [title]="card.question" [options]="cardMenuOptions" (selected)="onCardAction($event)" (closed)="closeCardMenu()" />
+  <memo-action-sheet [title]="card.question" [options]="availableActions()" (selected)="onCardAction($event)" (closed)="closeCardMenu()" />
 }

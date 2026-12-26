@@ -325,4 +325,89 @@ describe('MemoRepository', () => {
       orders.export(cards, [d])['deck/d']
     );
   });
+
+  it('retries an interrupted push once and restores the same order on a fresh device', async () => {
+    const d = deck('d', 1);
+    const cards = Array.from({ length: 24 }, (_, i) =>
+      card('item-' + (100 + i), d.id, 10)
+    );
+    const orders = repository.orders;
+    const remote = new Map<string, { revision: number; sealed: string }>();
+    const received = new Set<string>();
+    let loseReply = false;
+    type Push = {
+      list_key: string;
+      base_revision: number;
+      snapshot: string;
+      operations: string[];
+    };
+    const client = {
+      async rpc(name: string, payload: Push) {
+        if (name === 'memo_order_pull') {
+          return {
+            data: Array.from(remote, ([scope, value]) => ({ scope, ...value })),
+          };
+        }
+        const {
+          list_key: scope,
+          base_revision: base,
+          snapshot,
+          operations,
+        } = payload;
+        const previous = remote.get(scope);
+        const seen = operations.filter((t) => received.has(t));
+        if (seen.length || (previous?.revision ?? 0) !== base)
+          return { data: { accepted: false, seen, ...previous } };
+        remote.set(scope, { revision: base + 1, sealed: snapshot });
+        operations.forEach((t) => received.add(t));
+        if (loseReply) {
+          loseReply = false;
+          throw new Error('Connection lost');
+        }
+        return { data: { accepted: true, revision: base + 1 } };
+      },
+    } as unknown as Parameters<typeof orders.sync>[0];
+    await repository.putDeck(d);
+    await repository.putCards(cards, true);
+    const sync = () => orders.sync(client, cards, [d], true);
+    await sync();
+    await orders.move(null, cards[2].id, 'later', cards, [d]);
+    loseReply = true;
+    await expect(sync()).rejects.toThrow('Connection lost');
+    await orders.load();
+    expect(orders.list('all', cards)[12]).toBe(cards[2].id);
+    await orders.move(null, cards[18].id, 'first', cards, [d]);
+    await sync();
+    const ids = orders.list('all', cards);
+    expect(ids[0]).toBe(cards[18].id);
+    expect(ids[13]).toBe(cards[2].id);
+    expect(remote.get('all')?.revision).toBe(3);
+    expect(remote.get('deck/d')?.revision).toBe(1);
+    const db = await TestBed.inject(AppDatabase).getDb();
+    await db.clear('orders');
+    await orders.load();
+    await sync();
+    expect(orders.list('all', cards)).toEqual(ids);
+    expect(orders.list('deck/d', cards)).toEqual(cards.map((c) => c.id));
+  });
+
+  it('preserves the last committed position if a local write fails', async () => {
+    const d = deck('d', 1);
+    const cards = [card('a', 'd', 1), card('b', 'd', 1)];
+    await repository.putDeck(d);
+    await repository.putCards(cards, true);
+    const orders = repository.orders;
+    const save = jest
+      .spyOn(orders, 'checkAndWrite')
+      .mockRejectedValueOnce(new Error('Disk full'));
+    await expect(orders.move(null, 'b', 'first', cards, [d])).rejects.toThrow(
+      'Disk full'
+    );
+    save.mockRestore();
+    expect(orders.list('all', cards)).toEqual(['a', 'b']);
+    await orders.load();
+    expect(orders.list('all', cards)).toEqual(['a', 'b']);
+    expect(await orders.move(null, 'b', 'first', cards, [d])).toBe(true);
+    expect(orders.list('all', cards)).toEqual(['b', 'a']);
+  });
 });

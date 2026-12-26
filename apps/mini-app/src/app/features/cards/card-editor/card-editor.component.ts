@@ -56,8 +56,8 @@ export class CardEditorComponent {
 
   private readonly fileInput =
     viewChild<ElementRef<HTMLInputElement>>('fileInput');
-  private readonly questionInput =
-    viewChild<ElementRef<HTMLTextAreaElement>>('questionInput');
+  private readonly answerInput =
+    viewChild<ElementRef<HTMLTextAreaElement>>('answerInput');
 
   private readonly formState = signal<CardEditorForm>(EMPTY_FORM);
   private readonly busyState = signal(false);
@@ -66,6 +66,8 @@ export class CardEditorComponent {
   readonly form = this.formState.asReadonly();
   readonly isBusy = this.busyState.asReadonly();
   readonly isImageLoading = this.imageLoadingState.asReadonly();
+  private readonly fromTraining =
+    this.router.getCurrentNavigation()?.extras.state?.['fromTraining'] === true;
   readonly manual =
     this.router.getCurrentNavigation()?.extras.state?.['queue'] === true ||
     this.store.preferredMode === 'manual';
@@ -163,7 +165,7 @@ export class CardEditorComponent {
   }
 
   speakQuestion(): void {
-    this.speech.toggle(this.formState().question);
+    this.speech.toggle(this.formState().question, this.deck()?.voice);
   }
 
   cancel(): void {
@@ -190,7 +192,7 @@ export class CardEditorComponent {
       if (addAnother) {
         this.toast.success('Добавлено. Следующая карточка');
         this.formState.set(EMPTY_FORM);
-        this.questionInput()?.nativeElement.focus();
+        this.answerInput()?.nativeElement.focus();
       } else {
         this.toast.success('Карточка добавлена');
         this.location.back();
@@ -205,13 +207,19 @@ export class CardEditorComponent {
     if (!id) {
       return;
     }
-    const confirmed = await this.telegram.showConfirm('Удалить карточку из колоды и общей ленты?');
+    const confirmed = await this.telegram.showConfirm(
+      'Удалить карточку из колоды и общей ленты?'
+    );
     if (!confirmed) {
       return;
     }
     await this.store.deleteCard(id);
     this.toast.show('Карточка удалена');
-    await this.router.navigate(['/decks', this.deckId()], { replaceUrl: true });
+    if (this.fromTraining) this.location.back();
+    else
+      await this.router.navigate(['/decks', this.deckId()], {
+        replaceUrl: true,
+      });
   }
 
   private async onPaste(event: ClipboardEvent): Promise<void> {

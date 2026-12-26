@@ -29,8 +29,8 @@ button:active:not(:disabled) {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 295px;
-  height: calc(100dvh - 271px - var(--memo-safe-top) - var(--memo-safe-bottom));
+  min-height: 246px;
+  height: calc(100dvh - 287px - var(--memo-safe-top) - var(--memo-safe-bottom));
   max-height: 740px;
   color: #fff;
   background: #30394f;
@@ -228,7 +228,7 @@ button:active:not(:disabled) {
   }
   .holder {
     height: calc(
-      100dvh - 254px - var(--memo-safe-bottom) - var(--memo-safe-top)
+      100dvh - 280px - var(--memo-safe-bottom) - var(--memo-safe-top)
     );
   }
 }

@@ -73,7 +73,8 @@ export class ManualComponent implements OnDestroy {
     return this.orders
       .list(this.key(), cards)
       .filter((id) => this.session.deckId() !== null || visible.has(id))
-      .map((id) => byId.get(id)!);
+      .map((id) => byId.get(id))
+      .filter((card): card is Card => !!card);
   });
   readonly index = computed(() => {
     const saved = this.positions.positions().get(this.key());

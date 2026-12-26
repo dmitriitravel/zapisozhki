@@ -21,18 +21,26 @@ try {
     const url = new URL(route.request().url());
     if (url.hostname === 'telegram.org')
       return route.fulfill({ contentType: 'text/javascript', body: '' });
-    if (url.origin !== origin || !url.pathname.startsWith(prefix)) return route.abort();
-    const file = resolve(root, url.pathname.slice(prefix.length) || 'index.html');
+    if (url.origin !== origin || !url.pathname.startsWith(prefix))
+      return route.abort();
+    const file = resolve(
+      root,
+      url.pathname.slice(prefix.length) || 'index.html'
+    );
     if (!file.startsWith(root + sep)) return route.abort();
     return route.fulfill({ path: file });
   });
   const password = randomUUID();
   const pin = '047183';
-  const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
-  const click = (name) => page.getByRole('button', { name, exact: true }).click();
-  const enter = (name, value) => page.getByLabel(name, { exact: true }).fill(value);
+  const heading = (name) =>
+    page.getByRole('heading', { name, exact: true }).waitFor();
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).click();
+  const enter = (name, value) =>
+    page.getByLabel(name, { exact: true }).fill(value);
   const pinSettings = page.locator('memo-pin-settings');
-  const enabled = () => pinSettings.getByText('Включён на этом устройстве').waitFor();
+  const enabled = () =>
+    pinSettings.getByText('Включён на этом устройстве').waitFor();
   const loginPin = async (code) => {
     await heading('Введите PIN-код');
     await enter('PIN-код', code);
@@ -60,7 +68,9 @@ try {
   await loginPin(pin);
   await enabled();
   assert.equal(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    ),
     true
   );
   await page.reload();
@@ -74,7 +84,9 @@ try {
   await enter('Новый PIN-код', replacement);
   await enter('Повторите PIN-код', replacement);
   await click('Сохранить PIN');
-  await pinSettings.getByRole('button', { name: 'Отключить', exact: true }).waitFor();
+  await pinSettings
+    .getByRole('button', { name: 'Отключить', exact: true })
+    .waitFor();
   await page.reload();
   await loginPin(replacement);
   await enabled();
@@ -97,7 +109,10 @@ try {
     await page.reload();
     await loginPin('036418');
     if (remaining > 0) {
-      await page.getByRole('alert').filter({ hasText: String(remaining) }).waitFor();
+      await page
+        .getByRole('alert')
+        .filter({ hasText: String(remaining) })
+        .waitFor();
     }
   }
   await heading('Открыть карточки');
@@ -124,7 +139,9 @@ try {
     await page.mouse.up();
   };
   await link('Библиотека');
-  const capitals = page.locator('.shelf-tile').filter({ hasText: 'Столицы мира' });
+  const capitals = page
+    .locator('.shelf-tile')
+    .filter({ hasText: 'Столицы мира' });
   await capitals.click();
   await page.locator('.peek').first().waitFor();
   await click('Добавить в мои колоды');
@@ -170,10 +187,77 @@ try {
   await enter('Пароль хранилища', password);
   await click('Открыть');
   await question(moved);
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  console.log('Manual queue passed: library, scope independence, selection, gestures, restart.');
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  );
+  console.log(
+    'Manual queue passed: library, scope independence, selection, gestures, restart.'
+  );
+  // A new card belongs to both lists. Editing and deleting act on the same record.
+  await click('Добавить');
+  await click('Новая карточка');
+  const prompt = page.getByPlaceholder('Слово, фраза или вопрос');
+  const solution = page.getByPlaceholder('Перевод, определение или ответ');
+  await prompt.fill('Португалия');
+  assert.equal(
+    await page.getByRole('button', { name: 'Готово' }).isDisabled(),
+    true
+  );
+  await solution.fill('Лиссабон');
+  await click('Готово');
+  await question(moved);
+  await click('Список карточек');
+  assert.match(await rows.first().innerText(), /Португалия/);
+  await rows.first().click();
+  await click('Действия с карточкой');
+  await click('Редактировать');
+  await solution.fill('Лиссабон, Португалия');
+  await click('Готово');
+  await question('Португалия');
+  await link('Колоды');
+  await click('Скрыть из общей ленты');
+  await link('Тренировка');
+  await heading('Все колоды скрыты');
+  await link('Колоды');
+  await click('Открыть очередь Столицы мира');
+  await click('Список карточек');
+  await rows.first().click();
+  await question('Португалия');
+  await face.click();
+  await question('Лиссабон, Португалия');
+  await link('Колоды');
+  await click('Включить в общую ленту');
+  await link('Тренировка');
+  await question('Португалия');
+  for (const accept of [false, true]) {
+    await click('Действия с карточкой');
+    page.once('dialog', (dialog) =>
+      accept ? dialog.accept() : dialog.dismiss()
+    );
+    await click('Удалить карточку');
+    await question(accept ? moved : 'Португалия');
+  }
+  await link('Колоды');
+  await click('Открыть очередь Столицы мира');
+  await question('Канада');
+  await click('Список карточек');
+  await rows.first().waitFor();
+  assert.equal(await rows.filter({ hasText: 'Португалия' }).count(), 0);
+  await rows.first().click();
+  const controls = await page
+    .getByRole('button', { name: 'Дальше' })
+    .boundingBox();
+  const bar = await page.locator('memo-tab-bar').boundingBox();
+  assert.ok(controls && bar && controls.y + controls.height <= bar.y);
+  console.log(
+    'Manual queue passed: new card, editing, hidden decks, cancellation and deletion.'
+  );
   assert.deepEqual(errors, []);
-  console.log('PIN setup, mismatch, retry, browser restart, password fallback, change, removal and five-attempt limit passed.');
+  console.log(
+    'PIN setup, mismatch, retry, browser restart, password fallback, change, removal and five-attempt limit passed.'
+  );
 } finally {
   await browser.close();
 }

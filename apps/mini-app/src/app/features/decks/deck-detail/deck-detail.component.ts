@@ -229,7 +229,7 @@ export class DeckDetailComponent {
     }
     switch (action as CardMenuAction) {
       case 'speak':
-        this.speech.speak(card.question);
+        this.speech.speak(card.question, this.deck()?.voice);
         return;
       case 'edit':
         this.openCard(card);
@@ -239,7 +239,9 @@ export class DeckDetailComponent {
         this.toast.show('Прогресс карточки сброшен');
         return;
       case 'delete': {
-        const confirmed = await this.telegram.showConfirm('Удалить карточку из колоды и общей ленты?');
+        const confirmed = await this.telegram.showConfirm(
+          'Удалить карточку из колоды и общей ленты?'
+        );
         if (!confirmed) {
           return;
         }

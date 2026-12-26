@@ -39,7 +39,8 @@ export function normalize(
   return [...recent.map((c) => c.id), ...known];
 }
 export function indexCards(cards: readonly Card[], decks: readonly Deck[]) {
-  const byScope = new Map<string, Card[]>([[ALL, []]]);
+  const all: Card[] = [];
+  const byScope = new Map<string, Card[]>([[ALL, all]]);
   const active = new Set(decks.filter((d) => d.isActive).map((d) => d.id));
   const visible = new Set<string>();
   for (const d of decks) byScope.set(scopeKey(d.id), []);
@@ -47,7 +48,7 @@ export function indexCards(cards: readonly Card[], decks: readonly Deck[]) {
     const list = byScope.get(scopeKey(card.deckId));
     if (!list) continue;
     list.push(card);
-    byScope.get(ALL)!.push(card);
+    all.push(card);
     if (active.has(card.deckId)) visible.add(card.id);
   }
   return { byScope, visible };

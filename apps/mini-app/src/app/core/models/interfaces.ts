@@ -63,7 +63,7 @@ export interface AppSettings {
   readonly hapticsEnabled: boolean;
   /** Оценивать карточку свайпом (вправо — «Есть», влево — «Ещё раз»). */
   readonly swipeToRate: boolean;
-  /** Озвучивать вопрос автоматически при перевороте карточки. */
+  /** Озвучивать ответ автоматически при перевороте карточки. */
   readonly autoSpeak: boolean;
   /** Скорость речи, 0.2–0.7 (как в Mac-версии; 0.5 — обычная). */
   readonly speechRate: number;

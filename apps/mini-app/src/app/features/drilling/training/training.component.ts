@@ -144,14 +144,28 @@ export class TrainingComponent {
       },
     ];
 
+  readonly availableActions = computed(() =>
+    this.cardMenuOptions.filter(
+      (item) =>
+        (item.id !== 'reset' || this.session.mode() !== 'manual') &&
+        (item.id !== 'speak-answer' || !!this.cardMenuTarget()?.answer) &&
+        (item.id !== 'speak-question' || !!this.cardMenuTarget()?.question)
+    )
+  );
+
   constructor() {
     effect(() => {
       const deckId = this.deckId() ?? null;
       const mode = this.mode();
       untracked(() => {
         this.speech.stop();
-        if (mode === 'manual' || mode === 'memo' || mode === 'dremo')
+        if (mode === 'manual' || mode === 'memo' || mode === 'dremo') {
           this.session.setMode(mode);
+          if (mode !== this.store.preferredMode)
+            void this.store
+              .saveMode(mode)
+              .catch(() => this.toast.error('Не удалось запомнить режим'));
+        }
         this.session.setScope(deckId);
       });
     });
@@ -258,7 +272,9 @@ export class TrainingComponent {
   }
 
   openCard(card: Card): void {
-    void this.router.navigate(['/decks', card.deckId, 'cards', card.id]);
+    void this.router.navigate(['/decks', card.deckId, 'cards', card.id], {
+      state: { fromTraining: true },
+    });
   }
 
   openCardMenu(card: Card): void {
@@ -287,10 +303,16 @@ export class TrainingComponent {
     }
     switch (action as CardQueueMenuAction) {
       case 'speak-question':
-        this.speech.speak(card.question);
+        this.speech.speak(
+          card.question,
+          this.store.getDeckById(card.deckId)?.voice
+        );
         return;
       case 'speak-answer':
-        this.speech.speak(card.answer || card.question);
+        this.speech.speak(
+          card.answer,
+          this.store.getDeckById(card.deckId)?.voice
+        );
         return;
       case 'edit':
         this.openCard(card);

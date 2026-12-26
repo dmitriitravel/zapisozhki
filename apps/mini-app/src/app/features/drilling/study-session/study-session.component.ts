@@ -74,7 +74,11 @@ export class StudySessionComponent {
   readonly swipeEnabled = computed(() => this.store.settings().swipeToRate);
   readonly isSpeaking = computed(() => {
     const card = this.session.current();
-    return card !== null && this.speech.speakingText() === card.answer.trim();
+    return (
+      card !== null &&
+      this.speech.speakingText() ===
+        (this.session.isFlipped() ? card.answer : card.question).trim()
+    );
   });
 
   readonly swipeDirection = computed<SwipeDirection>(() => {
@@ -124,6 +128,7 @@ export class StudySessionComponent {
       return;
     }
     this.telegram.hapticImpact('light');
+    this.speech.stop();
     this.session.flip();
     if (this.store.settings().autoSpeak) {
       if (card.answer)
@@ -140,7 +145,6 @@ export class StudySessionComponent {
     }
     this.ratingState.set(true);
     try {
-      this.speech.stop();
       this.speech.stop();
       await this.session.rate(grade);
       this.swipeState.set(IDLE_SWIPE);
