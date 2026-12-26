@@ -63,8 +63,7 @@ export class DeckEditorComponent {
     if (!file) return;
     this.uploading.set(true);
     try {
-      const image = await this.images.processFile(file);
-      this.patch({ cover: image.thumbnailDataUrl });
+      this.patch({ cover: await this.images.processCover(file) });
     } catch {
       this.toast.error('Не удалось прочитать изображение');
     } finally {

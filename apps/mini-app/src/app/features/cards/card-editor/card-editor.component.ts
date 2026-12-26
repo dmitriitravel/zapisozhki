@@ -205,7 +205,7 @@ export class CardEditorComponent {
     if (!id) {
       return;
     }
-    const confirmed = await this.telegram.showConfirm('Удалить карточку?');
+    const confirmed = await this.telegram.showConfirm('Удалить карточку из колоды и общей ленты?');
     if (!confirmed) {
       return;
     }

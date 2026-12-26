@@ -85,8 +85,8 @@ export class DeckDetailComponent {
     {
       id: 'toggle-active',
       label: this.deck()?.isActive
-        ? 'Убрать из Drilling list'
-        : 'Добавить в Drilling list',
+        ? 'Убрать из общей ленты'
+        : 'Добавить в общую ленту',
       icon: this.deck()?.isActive ? 'eye-off' : 'eye',
     },
     {
@@ -189,8 +189,8 @@ export class DeckDetailComponent {
         await this.store.setDeckActive(deck.id, !deck.isActive);
         this.toast.show(
           deck.isActive
-            ? 'Колода убрана из Drilling list'
-            : 'Колода добавлена в Drilling list'
+            ? 'Колода убрана из общей ленты'
+            : 'Колода добавлена в общую ленту'
         );
         return;
       case 'reset-all': {
@@ -239,7 +239,7 @@ export class DeckDetailComponent {
         this.toast.show('Прогресс карточки сброшен');
         return;
       case 'delete': {
-        const confirmed = await this.telegram.showConfirm('Удалить карточку?');
+        const confirmed = await this.telegram.showConfirm('Удалить карточку из колоды и общей ленты?');
         if (!confirmed) {
           return;
         }

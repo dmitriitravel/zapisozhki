@@ -38,8 +38,8 @@
   </div>
   <div class="sort">
     @if(back()){
-      <button type="button" (click)="move('first')" [disabled]="busy()">↑ В начало</button>
-      <button type="button" (click)="move('later')" [disabled]="busy()">↓ На 10 ниже</button>
+      <button type="button" aria-label="В начало" (click)="move('first')" [disabled]="busy()">↑ В начало</button>
+      <button type="button" aria-label="На 10 ниже" (click)="move('later')" [disabled]="busy()">↓ На 10 ниже</button>
     } @else {
       <span>Вспомните ответ и коснитесь карточки</span>
     }

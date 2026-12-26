@@ -93,6 +93,9 @@ button:active:not(:disabled) {
   max-height: 34%;
   font-size: 18px;
 }
+.face:has(.words.long) {
+  touch-action: pan-y;
+}
 .words.long {
   touch-action: pan-y;
   font-size: 16px;
@@ -162,7 +165,7 @@ button:active:not(:disabled) {
   color: var(--memo-text);
   font-weight: 600;
 }
-.sort button:last-child {
+.sort button:last-child:not(.memo-btn) {
   color: var(--memo-on-navy);
   background: var(--memo-navy);
 }

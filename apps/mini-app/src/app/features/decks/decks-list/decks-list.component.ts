@@ -54,7 +54,7 @@ export class DecksListComponent {
     });
   }
 
-  /** Тумблер: включить/выключить колоду в общей ленты. */
+  /** Тумблер: включить/выключить колоду в общей ленте. */
   async toggleActive(event: Event, deck: Deck): Promise<void> {
     event.stopPropagation();
     this.telegram.hapticSelection();

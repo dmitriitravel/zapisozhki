@@ -20,6 +20,10 @@ export class ImageService {
   private readonly sync = inject(SyncService);
   private readonly cache = new Map<string, string>();
 
+  async processCover(file: File): Promise<string> {
+    return this.render(await this.loadImage(file), 480).dataUrl;
+  }
+
   async processFile(file: File): Promise<ProcessedImage> {
     const source = await this.loadImage(file);
     const full = this.render(source, MAX_IMAGE_SIDE);

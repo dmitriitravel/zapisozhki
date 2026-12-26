@@ -24,7 +24,7 @@
     @if (positionLabel(); as label) {
       <span class="toolbar__position">{{ label }}</span>
     }
-    <button type="button" class="memo-icon-btn memo-icon-btn--muted list-btn" aria-label="Drilling list" (click)="openList()">
+    <button type="button" class="memo-icon-btn memo-icon-btn--muted list-btn" aria-label="Список карточек" (click)="openList()">
       <memo-icon name="list" [size]="20" />
       @if (listCount() > 0) {
         <span class="list-btn__count">{{ listCount() }}</span>
